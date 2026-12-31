@@ -1,6 +1,8 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { useColorScheme } from 'react-native';
 import { buildFingerprint } from '../services/deduplicator';
 import { DEFAULT_SETTINGS, expenseStore } from '../storage/expenseStore';
+import { DARK_COLORS, LIGHT_COLORS, type ThemeColors } from '../theme';
 import type {
   AppSettings,
   Expense,
@@ -8,6 +10,7 @@ import type {
   ParsedTransaction,
   PaymentApp,
   ScanRecord,
+  ThemeMode,
   TransactionStatus,
   TransactionType,
 } from '../types';
@@ -31,6 +34,8 @@ interface AppContextValue {
   scans: ScanRecord[];
   settings: AppSettings;
   isLoading: boolean;
+  isDark: boolean;
+  colors: ThemeColors;
   addManualExpense: (input: ManualExpenseInput) => Promise<void>;
   updateExpense: (id: string, patch: Partial<Omit<Expense, 'id' | 'createdAt'>>) => Promise<void>;
   deleteExpense: (id: string) => Promise<void>;
@@ -52,6 +57,7 @@ function sortExpenses(list: Expense[]): Expense[] {
 }
 
 export function AppProvider({ children }: { children: React.ReactNode }) {
+  const systemScheme = useColorScheme();
   const [expenses, setExpenses] = useState<Expense[]>([]);
   const [scans, setScans] = useState<ScanRecord[]>([]);
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
@@ -77,37 +83,40 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
-  const addManualExpense = useCallback(
-    async (input: ManualExpenseInput) => {
-      const next: Expense = {
-        id: generateId('exp'),
-        merchant: input.merchant.trim(),
+  const isDark =
+    settings.themeMode === 'dark' ||
+    (settings.themeMode === 'system' && systemScheme === 'dark');
+
+  const colors = isDark ? DARK_COLORS : LIGHT_COLORS;
+
+  const addManualExpense = useCallback(async (input: ManualExpenseInput) => {
+    const next: Expense = {
+      id: generateId('exp'),
+      merchant: input.merchant.trim(),
+      amount: input.amount,
+      type: input.type,
+      category: input.category,
+      date: input.date,
+      time: input.time,
+      source: input.source ?? 'manual',
+      status: input.status ?? 'completed',
+      utr: input.utr,
+      notes: input.notes,
+      fingerprint: buildFingerprint({
+        date: input.date,
         amount: input.amount,
         type: input.type,
-        category: input.category,
-        date: input.date,
-        time: input.time,
-        source: input.source ?? 'manual',
-        status: input.status ?? 'completed',
+        merchant: input.merchant,
         utr: input.utr,
-        notes: input.notes,
-        fingerprint: buildFingerprint({
-          date: input.date,
-          amount: input.amount,
-          type: input.type,
-          merchant: input.merchant,
-          utr: input.utr,
-        }),
-        createdAt: new Date().toISOString(),
-      };
-      setExpenses((prev) => {
-        const updated = sortExpenses([next, ...prev]);
-        void expenseStore.saveExpenses(updated);
-        return updated;
-      });
-    },
-    []
-  );
+      }),
+      createdAt: new Date().toISOString(),
+    };
+    setExpenses((prev) => {
+      const updated = sortExpenses([next, ...prev]);
+      void expenseStore.saveExpenses(updated);
+      return updated;
+    });
+  }, []);
 
   const updateExpense = useCallback(
     async (id: string, patch: Partial<Omit<Expense, 'id' | 'createdAt'>>) => {
@@ -216,6 +225,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       scans,
       settings,
       isLoading,
+      isDark,
+      colors,
       addManualExpense,
       updateExpense,
       deleteExpense,
@@ -228,6 +239,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       scans,
       settings,
       isLoading,
+      isDark,
+      colors,
       addManualExpense,
       updateExpense,
       deleteExpense,
@@ -244,4 +257,9 @@ export function useApp(): AppContextValue {
   const ctx = useContext(AppContext);
   if (!ctx) throw new Error('useApp must be used inside AppProvider');
   return ctx;
+}
+
+export function useTheme(): { colors: ThemeColors; isDark: boolean; themeMode: ThemeMode } {
+  const { colors, isDark, settings } = useApp();
+  return { colors, isDark, themeMode: settings.themeMode };
 }

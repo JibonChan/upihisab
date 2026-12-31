@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Alert,
   KeyboardAvoidingView,
@@ -13,7 +13,8 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { CATEGORIES } from '../constants/categories';
-import { colors, radius, spacing } from '../theme';
+import { useTheme } from '../context/AppContext';
+import { radius, spacing, type ThemeColors } from '../theme';
 import type { Expense, ExpenseCategoryId, PaymentApp, TransactionType } from '../types';
 import { getTodayISO } from '../utils/format';
 
@@ -43,6 +44,9 @@ export function ExpenseModal({
   onSave,
   onDelete,
 }: ExpenseModalProps) {
+  const { colors, isDark } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
+
   const [merchant, setMerchant] = useState('');
   const [amount, setAmount] = useState('');
   const [type, setType] = useState<TransactionType>('debit');
@@ -121,15 +125,13 @@ export function ExpenseModal({
             </TouchableOpacity>
           </View>
 
-          <ScrollView showsVerticalScrollIndicator={false}>
+          <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
             <View style={styles.segmentRow}>
               <TouchableOpacity
                 style={[styles.segmentBtn, type === 'debit' && styles.segmentDebitActive]}
                 onPress={() => setType('debit')}
               >
-                <Text
-                  style={[styles.segmentText, type === 'debit' && styles.segmentTextActive]}
-                >
+                <Text style={[styles.segmentText, type === 'debit' && styles.segmentTextActive]}>
                   Paid (Debit)
                 </Text>
               </TouchableOpacity>
@@ -137,9 +139,7 @@ export function ExpenseModal({
                 style={[styles.segmentBtn, type === 'credit' && styles.segmentCreditActive]}
                 onPress={() => setType('credit')}
               >
-                <Text
-                  style={[styles.segmentText, type === 'credit' && styles.segmentTextActive]}
-                >
+                <Text style={[styles.segmentText, type === 'credit' && styles.segmentTextActive]}>
                   Received (Credit)
                 </Text>
               </TouchableOpacity>
@@ -207,7 +207,7 @@ export function ExpenseModal({
                   style={[
                     styles.chip,
                     category === cat.id && {
-                      backgroundColor: cat.bgColor,
+                      backgroundColor: isDark ? `${cat.color}26` : cat.bgColor,
                       borderColor: cat.color,
                     },
                   ]}
@@ -260,140 +260,143 @@ export function ExpenseModal({
   );
 }
 
-const styles = StyleSheet.create({
-  backdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(15, 23, 42, 0.48)',
-    justifyContent: 'flex-end',
-  },
-  sheet: {
-    backgroundColor: colors.surface,
-    borderTopLeftRadius: radius.xl,
-    borderTopRightRadius: radius.xl,
-    padding: spacing.xl,
-    maxHeight: '90%',
-  },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: spacing.lg,
-  },
-  title: {
-    fontSize: 18,
-    fontWeight: '700',
-    color: colors.text,
-  },
-  closeBtn: {
-    padding: 4,
-  },
-  segmentRow: {
-    flexDirection: 'row',
-    backgroundColor: colors.surfaceMuted,
-    borderRadius: radius.md,
-    padding: 4,
-    marginBottom: spacing.lg,
-  },
-  segmentBtn: {
-    flex: 1,
-    paddingVertical: spacing.sm,
-    borderRadius: radius.sm,
-    alignItems: 'center',
-  },
-  segmentDebitActive: {
-    backgroundColor: colors.debit,
-  },
-  segmentCreditActive: {
-    backgroundColor: colors.credit,
-  },
-  segmentText: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: colors.textSecondary,
-  },
-  segmentTextActive: {
-    color: colors.inverse,
-  },
-  label: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: colors.textSecondary,
-    marginBottom: 6,
-    marginTop: spacing.sm,
-  },
-  input: {
-    backgroundColor: colors.bg,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radius.md,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm + 2,
-    fontSize: 15,
-    color: colors.text,
-  },
-  row: {
-    flexDirection: 'row',
-    gap: spacing.md,
-  },
-  flex1: {
-    flex: 1,
-  },
-  chipWrap: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: spacing.sm,
-    marginBottom: spacing.xs,
-  },
-  chip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.xs + 3,
-    borderRadius: radius.pill,
-    borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: colors.bg,
-  },
-  chipSelected: {
-    backgroundColor: colors.primarySoft,
-    borderColor: colors.primary,
-  },
-  chipText: {
-    fontSize: 12,
-    color: colors.textSecondary,
-    fontWeight: '500',
-  },
-  chipTextSelected: {
-    color: colors.primary,
-    fontWeight: '700',
-  },
-  actions: {
-    flexDirection: 'row',
-    gap: spacing.md,
-    marginTop: spacing.xl,
-    marginBottom: spacing.md,
-  },
-  deleteBtn: {
-    width: 48,
-    height: 48,
-    borderRadius: radius.md,
-    borderWidth: 1,
-    borderColor: '#FECACA',
-    backgroundColor: colors.debitSoft,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  saveBtn: {
-    flex: 1,
-    backgroundColor: colors.primary,
-    height: 48,
-    borderRadius: radius.md,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  saveBtnText: {
-    color: colors.inverse,
-    fontSize: 15,
-    fontWeight: '700',
-  },
-});
+const createStyles = (colors: ThemeColors) =>
+  StyleSheet.create({
+    backdrop: {
+      flex: 1,
+      backgroundColor: colors.backdrop,
+      justifyContent: 'flex-end',
+    },
+    sheet: {
+      backgroundColor: colors.surface,
+      borderTopLeftRadius: radius.xl,
+      borderTopRightRadius: radius.xl,
+      padding: spacing.xl,
+      maxHeight: '90%',
+      borderTopWidth: 1,
+      borderColor: colors.border,
+    },
+    header: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      marginBottom: spacing.lg,
+    },
+    title: {
+      fontSize: 18,
+      fontWeight: '700',
+      color: colors.text,
+    },
+    closeBtn: {
+      padding: 4,
+    },
+    segmentRow: {
+      flexDirection: 'row',
+      backgroundColor: colors.surfaceMuted,
+      borderRadius: radius.md,
+      padding: 4,
+      marginBottom: spacing.lg,
+    },
+    segmentBtn: {
+      flex: 1,
+      paddingVertical: spacing.sm,
+      borderRadius: radius.sm,
+      alignItems: 'center',
+    },
+    segmentDebitActive: {
+      backgroundColor: colors.debit,
+    },
+    segmentCreditActive: {
+      backgroundColor: colors.credit,
+    },
+    segmentText: {
+      fontSize: 13,
+      fontWeight: '600',
+      color: colors.textSecondary,
+    },
+    segmentTextActive: {
+      color: colors.inverse,
+    },
+    label: {
+      fontSize: 12,
+      fontWeight: '600',
+      color: colors.textSecondary,
+      marginBottom: 6,
+      marginTop: spacing.sm,
+    },
+    input: {
+      backgroundColor: colors.bg,
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: radius.md,
+      paddingHorizontal: spacing.md,
+      paddingVertical: spacing.sm + 2,
+      fontSize: 15,
+      color: colors.text,
+    },
+    row: {
+      flexDirection: 'row',
+      gap: spacing.md,
+    },
+    flex1: {
+      flex: 1,
+    },
+    chipWrap: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      gap: spacing.sm,
+      marginBottom: spacing.xs,
+    },
+    chip: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      paddingHorizontal: spacing.md,
+      paddingVertical: spacing.xs + 3,
+      borderRadius: radius.pill,
+      borderWidth: 1,
+      borderColor: colors.border,
+      backgroundColor: colors.bg,
+    },
+    chipSelected: {
+      backgroundColor: colors.primarySoft,
+      borderColor: colors.primary,
+    },
+    chipText: {
+      fontSize: 12,
+      color: colors.textSecondary,
+      fontWeight: '500',
+    },
+    chipTextSelected: {
+      color: colors.primary,
+      fontWeight: '700',
+    },
+    actions: {
+      flexDirection: 'row',
+      gap: spacing.md,
+      marginTop: spacing.xl,
+      marginBottom: spacing.md,
+    },
+    deleteBtn: {
+      width: 48,
+      height: 48,
+      borderRadius: radius.md,
+      borderWidth: 1,
+      borderColor: colors.debit,
+      backgroundColor: colors.debitSoft,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    saveBtn: {
+      flex: 1,
+      backgroundColor: colors.primary,
+      height: 48,
+      borderRadius: radius.md,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    saveBtnText: {
+      color: colors.inverse,
+      fontSize: 15,
+      fontWeight: '700',
+    },
+  });

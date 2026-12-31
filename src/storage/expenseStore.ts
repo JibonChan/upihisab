@@ -11,6 +11,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   dailyBudget: 1500,
   monthlyBudget: 30000,
   currencySymbol: '₹',
+  themeMode: 'system',
   ocrMode: 'on_device',
   geminiApiKey: '',
   customOcrEndpoint: '',

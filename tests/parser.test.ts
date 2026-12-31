@@ -260,4 +260,36 @@ AS01UC0620 ¥10
   assert.equal(result.transactions[5].category, 'transport');
 });
 
+test('auto-corrects ML Kit misreading ₹ as leading digit 7 across a GPay screenshot', () => {
+  const sevenOcr = `Search transactions
+2026
+December 765,748.51
+BIJOY DAS 730
+31 December
+Partha pratim kalita 75,000
+31 December
+Blinkit 7297
+30 December
+autope payment 71,068.60
+solutions private lim...
+30 December
+MASTER PAN SHOP 713
+30 December
+AS01UC0620 710
+30 December`;
+
+  const result = parseUpiScreenshotText(sevenOcr);
+  assert.equal(result.fixedRupeeSevenMisread, true);
+  assert.equal(result.summaryTotal, 65748.51);
+  assert.equal(result.transactions.length, 6);
+
+  assert.equal(result.transactions[0].amount, 30);
+  assert.equal(result.transactions[1].amount, 5000);
+  assert.equal(result.transactions[2].amount, 297);
+  assert.equal(result.transactions[3].amount, 1068.6);
+  assert.equal(result.transactions[4].amount, 13);
+  assert.equal(result.transactions[5].amount, 10);
+});
+
+
 

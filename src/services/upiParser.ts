@@ -27,8 +27,8 @@ const MONTH_NAMES_REGEX =
   /^(january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sep|sept|oct|nov|dec)$/i;
 const YEAR_ONLY_REGEX = /^(20\d{2})$/;
 
-// Matches ₹, Rs., INR, plus common ML Kit Latin OCR misreads for ₹ (?, ¥, ₺, €, £, R)
-const AMOUNT_REGEX = /([+-]\s*)?(?:₹|rs\.?|inr|¥|₺|€|£|\?|\bR(?=\s*[0-9]))\s*([0-9][0-9,]*(?:\.[0-9]{1,2})?)/i;
+// Matches ₹, Rs., INR, plus common ML Kit Latin OCR misreads for ₹ (?, ¥, ₺, €, £, R, or "7 " with space)
+const AMOUNT_REGEX = /([+-]\s*)?(?:₹|rs\.?|inr|¥|₺|€|£|\?|\bR(?=\s*[0-9])|(?<=\s)7(?=\s+[0-9]))\s*([0-9][0-9,]*(?:\.[0-9]{1,2})?)/i;
 const SIGNED_AMOUNT_ONLY_REGEX = /^([+-])\s*([0-9][0-9,]*(?:\.[0-9]{1,2})?)$/;
 // Matches a trailing amount with NO currency symbol at end of a merchant line (e.g. "BIJOY DAS 30", "Blinkit 297", "autope payment 1,068.60")
 const TRAILING_AMOUNT_REGEX = /^(.+?)\s+([+-])?((?:[0-9]{1,3}(?:,[0-9]{2,3})+|[0-9]+)(?:\.[0-9]{1,2})?)\s*$/;
@@ -152,10 +152,23 @@ function toISODate(year: number, monthZeroIndexed: number, day: number): string 
   return `${year}-${String(monthZeroIndexed + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
 }
 
+/**
+ * Strips a leading `7` when it came from ML Kit misreading the `₹` symbol on a
+ * comma-grouped monthly summary like `765,748.51` (3 digits before first comma is
+ * impossible in Indian numbering) or when explicitly flagged as batch-wide `₹ -> 7`.
+ */
+function stripLeadingRupeeSeven(numStr: string): string | null {
+  const cleaned = numStr.replace(/,/g, '');
+  if (!cleaned.startsWith('7')) return null;
+  const stripped = cleaned.slice(1);
+  if (!stripped || Number(stripped) <= 0 || isNaN(Number(stripped))) return null;
+  return stripped;
+}
+
 function parseAmount(
   line: string,
   allowSymbolLess = false
-): { amount: number; sign?: '+' | '-'; matchedRaw?: string } | null {
+): { amount: number; sign?: '+' | '-'; matchedRaw?: string; hasExplicitCurrency: boolean } | null {
   const m = line.match(AMOUNT_REGEX);
   if (m) {
     const rawNum = m[2].replace(/,/g, '');
@@ -163,7 +176,7 @@ function parseAmount(
     if (!isNaN(amount) && amount > 0 && amount < 10000000) {
       const signChar = m[1]?.trim();
       const sign = signChar === '+' || signChar === '-' ? signChar : undefined;
-      return { amount, sign, matchedRaw: m[0] };
+      return { amount, sign, matchedRaw: m[0], hasExplicitCurrency: true };
     }
   }
 
@@ -171,7 +184,12 @@ function parseAmount(
   if (signedOnly) {
     const amount = parseFloat(signedOnly[2].replace(/,/g, ''));
     if (!isNaN(amount) && amount > 0) {
-      return { amount, sign: signedOnly[1] as '+' | '-', matchedRaw: signedOnly[0] };
+      return {
+        amount,
+        sign: signedOnly[1] as '+' | '-',
+        matchedRaw: signedOnly[0],
+        hasExplicitCurrency: false,
+      };
     }
   }
 
@@ -186,6 +204,7 @@ function parseAmount(
           amount,
           sign: standalone[1] as '+' | '-' | undefined,
           matchedRaw: standalone[0],
+          hasExplicitCurrency: false,
         };
       }
     }
@@ -207,6 +226,7 @@ function parseAmount(
           amount,
           sign: trailing[2] as '+' | '-' | undefined,
           matchedRaw: `${trailing[2] ?? ''}${trailing[3]}`,
+          hasExplicitCurrency: false,
         };
       }
     }
@@ -216,19 +236,39 @@ function parseAmount(
 }
 
 function isMonthlySummaryLine(line: string, prevLine = ''): { isSummary: boolean; amount?: number } {
-  const amt = parseAmount(line, false);
+  const monthWithNum = line
+    .trim()
+    .match(/^(?:20\d{2}\s+)?(january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sep|sept|oct|nov|dec)\s+(?:₹|rs\.?|inr|¥|₺|€|£|\?)?\s*([0-9][0-9,]*(?:\.[0-9]{1,2})?)$/i);
+
+  if (monthWithNum) {
+    const rawNum = monthWithNum[2].trim();
+    const hasExplicitCurrency = /(?:₹|rs\.?|inr|¥|₺|€|£|\?)/i.test(line);
+    let resolvedAmount = parseFloat(rawNum.replace(/,/g, ''));
+    if (!hasExplicitCurrency && /^7\d{2},/.test(rawNum)) {
+      const stripped = stripLeadingRupeeSeven(rawNum);
+      if (stripped) resolvedAmount = parseFloat(stripped);
+    }
+    if (!isNaN(resolvedAmount) && resolvedAmount > 0) {
+      return { isSummary: true, amount: resolvedAmount };
+    }
+  }
+
+  const amt = parseAmount(line, true);
   if (!amt) return { isSummary: false };
   const withoutAmt = line
     .replace(AMOUNT_REGEX, '')
+    .replace(/[+-]?\s*(?:[0-9]{1,3}(?:,[0-9]{2,3})+|[0-9]+)(?:\.[0-9]{1,2})?\s*$/, '')
     .replace(/20\d{2}/g, '')
     .trim();
-  // e.g. "December ₹65,748.51" or "2026 December ₹65,748.51"
-  if (MONTH_NAMES_REGEX.test(withoutAmt)) {
-    return { isSummary: true, amount: amt.amount };
-  }
-  // e.g. standalone "₹65,748.51" right after "December"
+
+  // e.g. standalone "₹65,748.51" or "765,748.51" right after "December"
   if (withoutAmt === '' && MONTH_NAMES_REGEX.test(prevLine.trim())) {
-    return { isSummary: true, amount: amt.amount };
+    let resolvedAmount = amt.amount;
+    if (!amt.hasExplicitCurrency && amt.matchedRaw && /^7\d{2},/.test(amt.matchedRaw.trim())) {
+      const stripped = stripLeadingRupeeSeven(amt.matchedRaw.trim());
+      if (stripped) resolvedAmount = parseFloat(stripped);
+    }
+    return { isSummary: true, amount: resolvedAmount };
   }
   return { isSummary: false };
 }
@@ -246,6 +286,7 @@ function cleanMerchantName(raw: string): string {
     .replace(/^(paid to|sent to|received from|money sent to|money received from|to|from)\s+/i, '')
     .replace(/\b(upi|completed|failed|pending|refunded|debited|credited)\b/gi, '')
     .replace(/[+-]?\s*(?:₹|rs\.?|inr|¥|₺|€|£|\?|\bR(?=\s*[0-9]))\s*[0-9][0-9,]*(?:\.[0-9]{1,2})?/gi, '')
+    .replace(/\s+7\s+[0-9][0-9,]*(?:\.[0-9]{1,2})?\s*$/, '')
     .replace(/\s+[+-]?(?:[0-9]{1,3}(?:,[0-9]{2,3})+|[0-9]+)(?:\.[0-9]{1,2})?\s*$/, '')
     .replace(/\b\d{1,2}:\d{2}\s*(?:am|pm)\b/gi, '')
     .replace(/\s+/g, ' ')
@@ -261,12 +302,12 @@ function isNoiseLine(line: string): boolean {
 
 function isStandaloneDateLine(line: string, fallbackYear: number): boolean {
   const d = parseDateFromLine(line, fallbackYear);
-  return Boolean(d && !parseAmount(line) && line.length <= 28);
+  return Boolean(d && !parseAmount(line, false) && line.length <= 28);
 }
 
 function isContinuationMerchantLine(line: string, fallbackYear: number): boolean {
   if (!line || isNoiseLine(line)) return false;
-  if (parseAmount(line)) return false;
+  if (parseAmount(line, false)) return false;
   if (parseDateFromLine(line, fallbackYear)) return false;
   if (TIME_REGEX.test(line) || UTR_REGEX.test(line)) return false;
   if (/^(completed|failed|pending|refunded|declined|processing)$/i.test(line.trim())) {
@@ -300,12 +341,14 @@ export interface ParseResult {
   transactions: ParsedTransaction[];
   /** Monthly summary total header detected on GPay screens (e.g. December ₹65,748.51) */
   summaryTotal?: number;
+  /** True when the parser automatically fixed ML Kit reading ₹ as leading digit `7` */
+  fixedRupeeSevenMisread?: boolean;
 }
 
 /**
  * Parses raw OCR text extracted from a GPay or PhonePe payment history screenshot
  * (including GPay dark-mode scrolling screenshots with monthly headers, wrapped merchant
- * names, and repeated same-day payments) into structured transactions.
+ * names, ML Kit `₹ -> 7` misreads, and repeated same-day payments).
  */
 export function parseUpiScreenshotText(
   rawText: string,
@@ -320,7 +363,12 @@ export function parseUpiScreenshotText(
     .map((l) => l.trim())
     .filter((l) => l.length > 0);
 
-  const transactions: ParsedTransaction[] = [];
+  const draft: Array<{
+    tx: ParsedTransaction;
+    hasExplicitCurrency: boolean;
+    rawNumStr: string;
+  }> = [];
+
   let activeYear = Number(defaultDate.slice(0, 4)) || new Date().getFullYear();
   let activeDate = defaultDate;
   let summaryTotal: number | undefined;
@@ -336,7 +384,7 @@ export function parseUpiScreenshotText(
       continue;
     }
 
-    // Skip monthly summary totals like "December ₹65,748.51"
+    // Skip monthly summary totals like "December ₹65,748.51" or "December 765,748.51"
     const summaryCheck = isMonthlySummaryLine(line, prevLine);
     if (summaryCheck.isSummary) {
       summaryTotal = summaryCheck.amount;
@@ -362,28 +410,24 @@ export function parseUpiScreenshotText(
 
     if (!amtInfo) continue;
 
-    // Gather surrounding lines without stealing already-consumed lines or the next transaction
     const nextLine = i + 1 < lines.length ? lines[i + 1] : '';
     const nextNextLine = i + 2 < lines.length ? lines[i + 2] : '';
-    const nextHasAmt = nextLine ? parseAmount(nextLine) !== null : false;
-    const nextNextHasAmt = nextNextLine ? parseAmount(nextNextLine) !== null : false;
+    const nextHasAmt = nextLine ? parseAmount(nextLine, false) !== null : false;
+    const nextNextHasAmt = nextNextLine ? parseAmount(nextNextLine, false) !== null : false;
 
     let merchant = cleanMerchantName(line);
 
     // GPay wrapped merchant line right BELOW the amount line (before the date line)
-    // Example:
-    //   autope payment          ₹1,068.60
-    //   solutions private lim...
-    //   30 December
     if (
       merchant.length >= 2 &&
       !nextHasAmt &&
       isContinuationMerchantLine(nextLine, activeYear) &&
       !consumedIndices.has(i + 1)
     ) {
-      // Only append if the line below looks like a continuation (e.g. followed by date/status or no new amount)
       const looksLikeNextRowHeader =
-        nextHasAmt || (nextLine.toLowerCase().startsWith('paid to') || nextLine.toLowerCase().startsWith('received from'));
+        nextHasAmt ||
+        nextLine.toLowerCase().startsWith('paid to') ||
+        nextLine.toLowerCase().startsWith('received from');
       const nextIsFollowedByDateOrEnd =
         !nextNextLine ||
         isStandaloneDateLine(nextNextLine, activeYear) ||
@@ -418,7 +462,7 @@ export function parseUpiScreenshotText(
       !isNoiseLine(prevPrevLine) &&
       !consumedIndices.has(i - 2) &&
       !parseDateFromLine(prevPrevLine, activeYear) &&
-      !parseAmount(prevPrevLine)
+      !parseAmount(prevPrevLine, false)
     ) {
       const candidate = cleanMerchantName(prevPrevLine);
       if (candidate.length >= 2) {
@@ -444,7 +488,6 @@ export function parseUpiScreenshotText(
 
     if (!merchant) merchant = 'UPI Payment';
 
-    // Prefer the row's OWN date (on the same line or immediately below it) over the running activeDate!
     const forwardContextLines = [
       line,
       !nextHasAmt ? nextLine : '',
@@ -490,28 +533,76 @@ export function parseUpiScreenshotText(
 
     const isFailedOrPending = status === 'failed' || status === 'pending';
 
-    transactions.push({
-      tempId: generateId('tmp'),
-      merchant,
-      amount: amtInfo.amount,
-      type,
-      category,
-      date: txDate,
-      time: timeMatch?.[1]?.toUpperCase(),
-      source,
-      status,
-      utr: utrMatch?.[1],
-      confidence,
-      rawText: fullContext,
-      fingerprint,
-      isDuplicate: false,
-      selected: isFailedOrPending && autoExcludeFailed ? false : true,
+    draft.push({
+      hasExplicitCurrency: amtInfo.hasExplicitCurrency,
+      rawNumStr: (amtInfo.matchedRaw ?? '').replace(/^[+-]\s*/, '').trim(),
+      tx: {
+        tempId: generateId('tmp'),
+        merchant,
+        amount: amtInfo.amount,
+        type,
+        category,
+        date: txDate,
+        time: timeMatch?.[1]?.toUpperCase(),
+        source,
+        status,
+        utr: utrMatch?.[1],
+        confidence,
+        rawText: fullContext,
+        fingerprint,
+        isDuplicate: false,
+        selected: isFailedOrPending && autoExcludeFailed ? false : true,
+      },
     });
 
     consumedIndices.add(i);
   }
 
-  return { source, transactions, summaryTotal };
+  // Statistical detection for ML Kit misreading `₹` as leading digit `7`
+  // e.g. 730, 7297, 71,068.60, 713, 715, 770, 7280, 75,000
+  const implicitCurrencyRows = draft.filter((d) => !d.hasExplicitCurrency);
+  const leadingSevenRows = implicitCurrencyRows.filter((d) => {
+    const clean = d.rawNumStr.replace(/,/g, '');
+    return clean.startsWith('7') && clean.length >= 2 && Number(clean.slice(1)) > 0;
+  });
+
+  const shouldFixBatchSeven =
+    implicitCurrencyRows.length >= 3 &&
+    leadingSevenRows.length / implicitCurrencyRows.length >= 0.5;
+
+  let fixedRupeeSevenMisread = false;
+
+  const transactions = draft.map((entry) => {
+    if (
+      shouldFixBatchSeven &&
+      !entry.hasExplicitCurrency &&
+      entry.rawNumStr.replace(/,/g, '').startsWith('7') &&
+      entry.rawNumStr.replace(/,/g, '').length >= 2
+    ) {
+      const stripped = stripLeadingRupeeSeven(entry.rawNumStr);
+      if (stripped) {
+        const nextAmount = parseFloat(stripped);
+        if (!isNaN(nextAmount) && nextAmount > 0) {
+          fixedRupeeSevenMisread = true;
+          const nextFingerprint = buildFingerprint({
+            date: entry.tx.date,
+            amount: nextAmount,
+            type: entry.tx.type,
+            merchant: entry.tx.merchant,
+            utr: entry.tx.utr,
+          });
+          return {
+            ...entry.tx,
+            amount: nextAmount,
+            fingerprint: nextFingerprint,
+          };
+        }
+      }
+    }
+    return entry.tx;
+  });
+
+  return { source, transactions, summaryTotal, fixedRupeeSevenMisread };
 }
 
 /**

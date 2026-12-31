@@ -51,30 +51,53 @@ jobs:
         working-directory: android
         run: ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a --no-daemon
 
-      - name: Prepare APK artifact
+      - name: Prepare versioned APK artifact
         run: |
           VERSION=$(node -p "require('./package.json').version")
-          cp android/app/build/outputs/apk/release/app-release.apk "snapspend-v${VERSION}.apk"
-          echo "APK_FILE=snapspend-v${VERSION}.apk" >> "$GITHUB_ENV"
-          ls -lh "snapspend-v${VERSION}.apk"
+          BUILD_CODE=$(node -p "require('./app.json').expo.android.versionCode")
+          SHORT_SHA=$(echo "$GITHUB_SHA" | cut -c1-7)
+          APK_NAME="snapspend-v${VERSION}-b${BUILD_CODE}-${SHORT_SHA}.apk"
+          cp android/app/build/outputs/apk/release/app-release.apk "$APK_NAME"
+          echo "APK_FILE=$APK_NAME" >> "$GITHUB_ENV"
+          echo "APP_VERSION=v${VERSION}-b${BUILD_CODE}" >> "$GITHUB_ENV"
+          echo "SHORT_SHA=$SHORT_SHA" >> "$GITHUB_ENV"
+          ls -lh "$APK_NAME"
 
       - name: Upload APK as Actions artifact
         uses: actions/upload-artifact@v4
         with:
-          name: snapspend-android-apk
+          name: snapspend-${{ env.APP_VERSION }}-${{ env.SHORT_SHA }}
           path: ${{ env.APK_FILE }}
           retention-days: 30
 
-      - name: Publish APK to GitHub Pre-release
+      - name: Publish versioned APK to GitHub Releases
         if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || 'latest-apk' }}
-          name: SnapSpend Android APK (${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || 'Latest Build' }})
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || env.APP_VERSION }}
+          name: SnapSpend Android APK (${{ env.APP_VERSION }} • ${{ env.SHORT_SHA }})
           body: |
-            Standalone Android release APK (`arm64-v8a`) built with **Expo SDK 58**, **React Native 0.88.2** (Hermes + New Architecture), and on-device **ML Kit OCR** (`react-native-mlkit-ocr`).
+            Standalone Android release APK (`arm64-v8a`) built with **Expo SDK 58**, **React Native 0.88.2** (Hermes + New Architecture), and bundled offline **ML Kit OCR**.
 
-            - Download and install the `.apk` directly on your Android phone (allow *Install from unknown sources* when prompted).
-            - Built from commit `${{ github.sha }}`.
+            - **Version:** `${{ env.APP_VERSION }}`
+            - **Commit:** `${{ github.sha }}`
+            - **File:** `${{ env.APK_FILE }}`
+
+            Download and install the `.apk` directly on your Android phone (allow *Install from unknown sources* when prompted).
           prerelease: ${{ !startsWith(github.ref, 'refs/tags/v') }}
+          files: ${{ env.APK_FILE }}
+
+      - name: Update rolling latest-apk pre-release
+        if: github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest-apk
+          name: SnapSpend Latest APK (${{ env.APP_VERSION }} • ${{ env.SHORT_SHA }})
+          body: |
+            Always points to the latest `main` build.
+
+            - **Version:** `${{ env.APP_VERSION }}`
+            - **Commit:** `${{ github.sha }}`
+            - **File:** `${{ env.APK_FILE }}`
+          prerelease: true
           files: ${{ env.APK_FILE }}
