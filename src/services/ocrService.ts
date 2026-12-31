@@ -1,19 +1,22 @@
 import * as FileSystem from 'expo-file-system';
 import type { AppSettings, OcrResult, PaymentApp } from '../types';
 
+import { reconstructOcrRows, type MlkitBlock } from './ocrLayout';
+export { reconstructOcrRows, type MlkitBlock, type MlkitLine, type MlkitBounding } from './ocrLayout';
+
 /**
  * Dynamically attempts to invoke an on-device ML Kit OCR module if installed
- * in an EAS Development Build / production binary.
+ * in an EAS Development Build / production APK binary.
  */
 async function tryNativeOnDeviceOcr(imageUri: string): Promise<string | null> {
   try {
-    // Optional peer dependency: react-native-mlkit-ocr (not bundled in Expo Go)
+    // Optional native module: react-native-mlkit-ocr (included in standalone APK / EAS build)
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const mod = require('react-native-mlkit-ocr');
     const detector = mod?.default ?? mod;
     if (detector && typeof detector.detectFromUri === 'function') {
-      const blocks: Array<{ text: string }> = await detector.detectFromUri(imageUri);
-      const text = blocks.map((b) => b.text).join('\n');
+      const blocks: MlkitBlock[] = await detector.detectFromUri(imageUri);
+      const text = reconstructOcrRows(blocks);
       return text.trim().length > 0 ? text : null;
     }
     return null;

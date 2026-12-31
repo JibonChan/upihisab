@@ -3,6 +3,7 @@ import test from 'node:test';
 import { SAMPLE_SCREENSHOTS } from '../src/constants/sampleScreenshots';
 import { categorizeTransaction } from '../src/services/categorizer';
 import { buildFingerprint, markDuplicates } from '../src/services/deduplicator';
+import { reconstructOcrRows } from '../src/services/ocrLayout';
 import { detectPaymentApp, parseUpiScreenshotText } from '../src/services/upiParser';
 import type { Expense } from '../src/types';
 
@@ -187,3 +188,31 @@ test('markDuplicates flags existing UTR duplicates', () => {
   assert.equal(flaggedZomato.isDuplicate, true);
   assert.equal(flaggedZomato.selected, false);
 });
+
+test('reconstructOcrRows merges separate ML Kit merchant and amount columns into proper rows', () => {
+  const blocks = [
+    {
+      text: 'BIJOY DAS\n31 December\nBlinkit\n30 December',
+      lines: [
+        { text: 'BIJOY DAS', bounding: { top: 100, left: 80, width: 200, height: 32 } },
+        { text: '31 December', bounding: { top: 145, left: 80, width: 180, height: 24 } },
+        { text: 'Blinkit', bounding: { top: 220, left: 80, width: 140, height: 32 } },
+        { text: '30 December', bounding: { top: 265, left: 80, width: 180, height: 24 } },
+      ],
+    },
+    {
+      text: '₹30\n₹297',
+      lines: [
+        { text: '₹30', bounding: { top: 102, left: 820, width: 90, height: 32 } },
+        { text: '₹297', bounding: { top: 221, left: 810, width: 100, height: 32 } },
+      ],
+    },
+  ];
+
+  const reconstructed = reconstructOcrRows(blocks);
+  assert.equal(
+    reconstructed,
+    'BIJOY DAS ₹30\n31 December\nBlinkit ₹297\n30 December'
+  );
+});
+
