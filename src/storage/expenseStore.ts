@@ -13,7 +13,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   currencySymbol: '₹',
   themeMode: 'system',
   ocrMode: 'on_device',
-  rupeeDetectionMode: 'devanagari',
+  rupeeDetectionMode: 'shape_check',
   geminiApiKey: '',
   customOcrEndpoint: '',
   autoExcludeFailed: true,
@@ -58,7 +58,15 @@ export const expenseStore = {
 
   async loadSettings(): Promise<AppSettings> {
     const saved = await readJson<Partial<AppSettings>>(KEYS.settings, {});
-    return { ...DEFAULT_SETTINGS, ...saved };
+    const merged: AppSettings = { ...DEFAULT_SETTINGS, ...saved };
+    // Migrate legacy removed modes to default shape_check
+    if (
+      merged.rupeeDetectionMode !== 'shape_check' &&
+      merged.rupeeDetectionMode !== 'always_strip_leading_seven'
+    ) {
+      merged.rupeeDetectionMode = 'shape_check';
+    }
+    return merged;
   },
 
   async saveSettings(settings: AppSettings): Promise<void> {

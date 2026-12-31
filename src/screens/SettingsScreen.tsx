@@ -53,22 +53,10 @@ const RUPEE_OPTIONS: Array<{
   icon: keyof typeof Ionicons.glyphMap;
 }> = [
   {
-    id: 'devanagari',
-    title: 'Devanagari Model (Default)',
-    subtitle: 'Uses the offline Devanagari ML Kit model to read ₹, English letters, and numbers natively. Best all-around accuracy.',
-    icon: 'language-outline',
-  },
-  {
     id: 'shape_check',
-    title: 'First-Char Shape Check',
+    title: 'First-Char Shape Check (Default)',
     subtitle: "Uses Latin OCR, then crops the first character of any amount starting with 7 to check for ₹'s double horizontal bar before converting it.",
     icon: 'scan-outline',
-  },
-  {
-    id: 'both',
-    title: 'Both (Devanagari + Shape Check)',
-    subtitle: 'Checks amounts with the Devanagari model first and verifies ambiguous 7-prefixed rows with the pixel shape check. Highest accuracy, slightly slower per screenshot.',
-    icon: 'layers-outline',
   },
   {
     id: 'always_strip_leading_seven',
@@ -115,7 +103,6 @@ export function SettingsScreen() {
   ]);
 
   const appVersion = appConfig.expo.version;
-  const buildCode = appConfig.expo.android.versionCode;
 
   const saveBudgets = () => {
     Keyboard.dismiss();
@@ -528,7 +515,7 @@ export function SettingsScreen() {
           </View>
 
           <Text style={styles.version}>
-            AutoHisab v{appVersion} (build {buildCode}) • React Native & Expo
+            AutoHisab v{appVersion} • React Native & Expo
           </Text>
         </ScrollView>
       </ScreenFadeIn>

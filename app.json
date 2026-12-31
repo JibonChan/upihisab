@@ -2,7 +2,7 @@
   "expo": {
     "name": "AutoHisab",
     "slug": "autohisab",
-    "version": "1.4.0",
+    "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
@@ -15,7 +15,7 @@
     "ios": {
       "supportsTablet": false,
       "bundleIdentifier": "com.autohisab.expensetracker",
-      "buildNumber": "6",
+      "buildNumber": "1",
       "infoPlist": {
         "NSPhotoLibraryUsageDescription": "AutoHisab reads GPay and PhonePe payment history screenshots you select to automatically track your daily expenses.",
         "NSCameraUsageDescription": "AutoHisab uses the camera so you can photograph payment history receipts and track expenses.",
@@ -24,7 +24,7 @@
     },
     "android": {
       "package": "com.autohisab.expensetracker",
-      "versionCode": 6,
+      "versionCode": 1,
       "adaptiveIcon": {
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",

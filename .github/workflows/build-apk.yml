@@ -5,7 +5,7 @@ on:
     branches:
       - main
     tags:
-      - 'v*'
+      - 'v*.*.*'
   workflow_dispatch:
 
 permissions:
@@ -13,7 +13,7 @@ permissions:
 
 jobs:
   build-android:
-    name: Build Standalone APK (ML Kit OCR)
+    name: Build AutoHisab Android APK
     runs-on: ubuntu-latest
     timeout-minutes: 30
 
@@ -51,53 +51,42 @@ jobs:
         working-directory: android
         run: ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a --no-daemon
 
-      - name: Prepare versioned APK artifact
+      - name: Prepare APK artifact
         run: |
           VERSION=$(node -p "require('./package.json').version")
-          BUILD_CODE=$(node -p "require('./app.json').expo.android.versionCode")
-          SHORT_SHA=$(echo "$GITHUB_SHA" | cut -c1-7)
-          APK_NAME="autohisab-v${VERSION}-b${BUILD_CODE}-${SHORT_SHA}.apk"
+          APK_NAME="AutoHisab-v${VERSION}.apk"
           cp android/app/build/outputs/apk/release/app-release.apk "$APK_NAME"
           echo "APK_FILE=$APK_NAME" >> "$GITHUB_ENV"
-          echo "APP_VERSION=v${VERSION}-b${BUILD_CODE}" >> "$GITHUB_ENV"
-          echo "SHORT_SHA=$SHORT_SHA" >> "$GITHUB_ENV"
+          echo "APP_VERSION=v${VERSION}" >> "$GITHUB_ENV"
           ls -lh "$APK_NAME"
 
       - name: Upload APK as Actions artifact
         uses: actions/upload-artifact@v4
         with:
-          name: autohisab-${{ env.APP_VERSION }}-${{ env.SHORT_SHA }}
+          name: AutoHisab-${{ env.APP_VERSION }}
           path: ${{ env.APK_FILE }}
           retention-days: 30
 
-      - name: Publish versioned APK to GitHub Releases
-        if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
+      - name: Publish official release on version tag
+        if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || env.APP_VERSION }}
-          name: AutoHisab Android APK (${{ env.APP_VERSION }} • ${{ env.SHORT_SHA }})
+          tag_name: ${{ github.ref_name }}
+          name: AutoHisab ${{ github.ref_name }}
           body: |
-            Standalone Android release APK (`arm64-v8a`) built with **Expo SDK 58**, **React Native 0.88.2** (Hermes + New Architecture), and bundled offline **ML Kit OCR** (Latin + Devanagari).
+            ## AutoHisab ${{ github.ref_name }}
 
-            - **Version:** `${{ env.APP_VERSION }}`
-            - **Commit:** `${{ github.sha }}`
-            - **File:** `${{ env.APK_FILE }}`
+            Track your daily **GPay** and **PhonePe** expenses offline directly from payment history screenshots.
 
-            Download and install the `.apk` directly on your Android phone (allow *Install from unknown sources* when prompted).
-          prerelease: ${{ !startsWith(github.ref, 'refs/tags/v') }}
-          files: ${{ env.APK_FILE }}
+            ### Highlights
+            - **On-device ML Kit OCR** (Latin model bundled offline — no internet or API key required)
+            - **Smart ₹ symbol detection** — First-Char Shape Check (default) and Assume First Char is ₹
+            - **Duplicate & failed payment protection** — count-aware deduplication for repeated same-day payments
+            - **Dark / Light / System mode** with smooth animations and custom in-app notifications
+            - **Search, filter & export** to CSV or JSON
 
-      - name: Update rolling latest-apk pre-release
-        if: github.ref == 'refs/heads/main'
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: latest-apk
-          name: AutoHisab Latest APK (${{ env.APP_VERSION }} • ${{ env.SHORT_SHA }})
-          body: |
-            Always points to the latest `main` build.
-
-            - **Version:** `${{ env.APP_VERSION }}`
-            - **Commit:** `${{ github.sha }}`
-            - **File:** `${{ env.APK_FILE }}`
-          prerelease: true
+            ### Installation (Android)
+            Download `${{ env.APK_FILE }}` below and install it on your Android device (allow *Install from unknown sources* when prompted).
+          prerelease: false
+          make_latest: "true"
           files: ${{ env.APK_FILE }}

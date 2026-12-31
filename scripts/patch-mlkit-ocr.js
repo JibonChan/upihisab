@@ -66,9 +66,8 @@ repositories {
 dependencies {
   implementation 'com.facebook.react:react-android'
   implementation "org.jetbrains.kotlin:kotlin-stdlib:\${safeExtGet('kotlinVersion', '2.0.21')}"
-  // Bundled offline ML Kit models: Latin + Devanagari (Devanagari reads ₹ natively offline!)
+  // Bundled offline Latin ML Kit text recognition model (works immediately on first launch)
   implementation 'com.google.mlkit:text-recognition:16.0.1'
-  implementation 'com.google.mlkit:text-recognition-devanagari:16.0.1'
 }
 `;
 
@@ -76,7 +75,7 @@ const modernManifest = `<manifest xmlns:android="http://schemas.android.com/apk/
   <application>
     <meta-data
         android:name="com.google.mlkit.vision.DEPENDENCIES"
-        android:value="ocr,ocr_devanagari" />
+        android:value="ocr" />
   </application>
 </manifest>
 `;
@@ -100,7 +99,6 @@ import com.google.android.gms.tasks.Tasks
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.Text
 import com.google.mlkit.vision.text.TextRecognition
-import com.google.mlkit.vision.text.devanagari.DevanagariTextRecognizerOptions
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import java.io.InputStream
 import java.util.concurrent.Executors
@@ -118,21 +116,20 @@ class MlkitOcrModule(reactContext: ReactApplicationContext) : ReactContextBaseJa
 
   @ReactMethod
   fun detectFromUri(uri: String, promise: Promise) {
-    detectFromUriWithMode(uri, "devanagari", promise)
+    detectFromUriWithMode(uri, "shape_check", promise)
   }
 
   @ReactMethod
   fun detectFromFile(path: String, promise: Promise) {
     val uri = if (path.startsWith("file://") || path.startsWith("content://")) path else "file://$path"
-    detectFromUriWithMode(uri, "devanagari", promise)
+    detectFromUriWithMode(uri, "shape_check", promise)
   }
 
   /**
-   * Runs 100% offline on-device OCR with configurable ₹ symbol detection:
-   * - "devanagari": full Devanagari ML Kit model (reads ₹, English letters, and digits natively)
-   * - "shape_check": Latin OCR + first-character double-horizontal-bar pixel check
-   * - "both": Latin OCR + Devanagari crop check with pixel shape check fallback
-   * - "always_strip_leading_seven": Latin OCR + treats leading 7 on right-side amounts as ₹
+   * Runs 100% offline on-device Latin OCR with configurable ₹ symbol detection:
+   * - "shape_check" (default): crops the first character of any right-side amount starting
+   *   with '7' and checks for ₹'s double horizontal bar before converting it.
+   * - "always_strip_leading_seven": treats a leading '7' on every right-side amount as ₹.
    */
   @ReactMethod
   fun detectFromUriWithMode(uriString: String, rupeeMode: String, promise: Promise) {
@@ -140,113 +137,65 @@ class MlkitOcrModule(reactContext: ReactApplicationContext) : ReactContextBaseJa
       try {
         val parsedUri = Uri.parse(uriString)
         val image = InputImage.fromFilePath(reactApplicationContext, parsedUri)
+        val latinRecognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+        val visionText = Tasks.await(latinRecognizer.process(image))
+        val overrides = mutableMapOf<Int, String>()
 
-        when (rupeeMode) {
-          "devanagari" -> {
-            val devRecognizer = TextRecognition.getClient(
-              DevanagariTextRecognizerOptions.Builder().build()
-            )
-            val visionText = Tasks.await(devRecognizer.process(image))
-            promise.resolve(getDataAsArray(visionText, emptyMap()))
-          }
+        val effectiveMode = if (rupeeMode == "always_strip_leading_seven") {
+          "always_strip_leading_seven"
+        } else {
+          "shape_check"
+        }
 
-          "shape_check", "both", "always_strip_leading_seven" -> {
-            val latinRecognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
-            val visionText = Tasks.await(latinRecognizer.process(image))
-            val overrides = mutableMapOf<Int, String>()
+        val bitmap = if (effectiveMode == "shape_check") {
+          loadBitmapSafe(parsedUri)
+        } else {
+          null
+        }
+        val imgWidth = bitmap?.width ?: max(image.width, 1)
 
-            val bitmap = if (rupeeMode == "shape_check" || rupeeMode == "both") {
-              loadBitmapSafe(parsedUri)
-            } else {
-              null
-            }
-            val imgWidth = bitmap?.width ?: max(image.width, 1)
-            val devRecognizer = if (rupeeMode == "both") {
-              TextRecognition.getClient(DevanagariTextRecognizerOptions.Builder().build())
-            } else {
-              null
-            }
+        try {
+          for (block in visionText.textBlocks) {
+            for (line in block.lines) {
+              val trimmed = line.text.trim()
+              val match = leadingSevenAmountRegex.matchEntire(trimmed) ?: continue
+              val box = line.boundingBox ?: continue
+              // Only inspect right-side amount column to avoid touching merchant names
+              if (box.left < imgWidth * 0.42) continue
 
-            try {
-              for (block in visionText.textBlocks) {
-                for (line in block.lines) {
-                  val trimmed = line.text.trim()
-                  val match = leadingSevenAmountRegex.matchEntire(trimmed) ?: continue
-                  val box = line.boundingBox ?: continue
-                  // Only inspect right-side amount column to avoid touching merchant names
-                  if (box.left < imgWidth * 0.42) continue
+              val signPrefix = match.groupValues[1]
+              val numberPart = match.groupValues[2]
+              val cleanDigits = numberPart.replace(",", "")
+              // Never turn literal "70" or "700" into "₹0"
+              if (cleanDigits.isEmpty() || cleanDigits.all { it == '0' }) continue
 
-                  val signPrefix = match.groupValues[1]
-                  val numberPart = match.groupValues[2]
-                  val cleanDigits = numberPart.replace(",", "")
-                  // Never turn literal "70" or "700" into "₹0"
-                  if (cleanDigits.isEmpty() || cleanDigits.all { it == '0' }) continue
+              val shouldReplace = when (effectiveMode) {
+                "always_strip_leading_seven" -> true
 
-                  val shouldReplace = when (rupeeMode) {
-                    "always_strip_leading_seven" -> true
-
-                    "shape_check" -> {
-                      if (bitmap != null) {
-                        val firstCharCrop = cropFirstChar(bitmap, box, trimmed.length)
-                        val detected = firstCharCrop != null && hasRupeeDoubleBar(firstCharCrop)
-                        firstCharCrop?.recycle()
-                        detected
-                      } else {
-                        false
-                      }
-                    }
-
-                    "both" -> {
-                      var detected = false
-                      if (bitmap != null && devRecognizer != null) {
-                        val lineCrop = cropRectWithPadding(bitmap, box, 12)
-                        if (lineCrop != null) {
-                          try {
-                            val cropText = Tasks.await(
-                              devRecognizer.process(InputImage.fromBitmap(lineCrop, 0))
-                            ).text
-                            if (cropText.contains("₹") || cropText.contains("र")) {
-                              detected = true
-                            }
-                          } catch (_: Exception) {
-                            // Fall back to shape check below
-                          } finally {
-                            lineCrop.recycle()
-                          }
-                        }
-                        if (!detected) {
-                          val firstCharCrop = cropFirstChar(bitmap, box, trimmed.length)
-                          detected = firstCharCrop != null && hasRupeeDoubleBar(firstCharCrop)
-                          firstCharCrop?.recycle()
-                        }
-                      }
-                      detected
-                    }
-
-                    else -> false
-                  }
-
-                  if (shouldReplace) {
-                    val key = lineKey(line)
-                    overrides[key] = "$signPrefix₹$numberPart"
+                "shape_check" -> {
+                  if (bitmap != null) {
+                    val firstCharCrop = cropFirstChar(bitmap, box, trimmed.length)
+                    val detected = firstCharCrop != null && hasRupeeDoubleBar(firstCharCrop)
+                    firstCharCrop?.recycle()
+                    detected
+                  } else {
+                    false
                   }
                 }
+
+                else -> false
               }
-            } finally {
-              bitmap?.recycle()
+
+              if (shouldReplace) {
+                overrides[lineKey(line)] = "$signPrefix₹$numberPart"
+              }
             }
-
-            promise.resolve(getDataAsArray(visionText, overrides))
           }
-
-          else -> {
-            val devRecognizer = TextRecognition.getClient(
-              DevanagariTextRecognizerOptions.Builder().build()
-            )
-            val visionText = Tasks.await(devRecognizer.process(image))
-            promise.resolve(getDataAsArray(visionText, emptyMap()))
-          }
+        } finally {
+          bitmap?.recycle()
         }
+
+        promise.resolve(getDataAsArray(visionText, overrides))
       } catch (e: Exception) {
         promise.reject(e)
         e.printStackTrace()
@@ -261,25 +210,10 @@ class MlkitOcrModule(reactContext: ReactApplicationContext) : ReactContextBaseJa
 
   private fun loadBitmapSafe(uri: Uri): Bitmap? {
     return try {
-      var stream: InputStream? = reactApplicationContext.contentResolver.openInputStream(uri)
+      val stream: InputStream? = reactApplicationContext.contentResolver.openInputStream(uri)
       val bitmap = BitmapFactory.decodeStream(stream)
       stream?.close()
       bitmap
-    } catch (_: Exception) {
-      null
-    }
-  }
-
-  private fun cropRectWithPadding(source: Bitmap, rect: Rect, pad: Int): Bitmap? {
-    return try {
-      val left = max(0, rect.left - pad)
-      val top = max(0, rect.top - pad)
-      val right = min(source.width, rect.right + pad)
-      val bottom = min(source.height, rect.bottom + pad)
-      val w = right - left
-      val h = bottom - top
-      if (w < 4 || h < 4) return null
-      Bitmap.createBitmap(source, left, top, w, h)
     } catch (_: Exception) {
       null
     }
@@ -306,7 +240,7 @@ class MlkitOcrModule(reactContext: ReactApplicationContext) : ReactContextBaseJa
   /**
    * Detects the ₹ symbol vs digit '7' using horizontal ink-density projection.
    * Works on both light and dark backgrounds by measuring contrast against corner background.
-   * - '₹' has TWO horizontal bars in the upper ~55% of the glyph.
+   * - '₹' has TWO horizontal bars in the upper ~60% of the glyph.
    * - '7' has only ONE horizontal bar at the very top.
    */
   private fun hasRupeeDoubleBar(crop: Bitmap): Boolean {
@@ -318,7 +252,6 @@ class MlkitOcrModule(reactContext: ReactApplicationContext) : ReactContextBaseJa
       return (Color.red(px) * 299 + Color.green(px) * 587 + Color.blue(px) * 114) / 1000
     }
 
-    // Estimate background luminance from the 4 corners
     val bg = (
       luma(crop.getPixel(0, 0)) +
         luma(crop.getPixel(w - 1, 0)) +
@@ -443,4 +376,4 @@ fs.writeFileSync(buildGradlePath, modernBuildGradle, 'utf8');
 fs.writeFileSync(manifestPath, modernManifest, 'utf8');
 fs.writeFileSync(consumerRulesPath, consumerRules, 'utf8');
 fs.writeFileSync(moduleKtPath, modernModuleKt, 'utf8');
-console.log('[patch-mlkit-ocr] Integrated Devanagari ML Kit + first-char ₹ shape check + always-strip mode');
+console.log('[patch-mlkit-ocr] Configured Latin ML Kit + first-char ₹ shape check + always-strip mode');
