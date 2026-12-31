@@ -1,0 +1,80 @@
+name: Build Android APK
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-android:
+    name: Build Standalone APK (ML Kit OCR)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Setup Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Install dependencies (applies ML Kit patch)
+        run: npm ci
+
+      - name: Typecheck & run unit tests
+        run: |
+          npm run typecheck
+          npm test
+
+      - name: Generate Android project via Expo prebuild
+        run: npx expo prebuild --platform android --no-install
+
+      - name: Setup Gradle caching
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Build standalone release APK (arm64-v8a)
+        working-directory: android
+        run: ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a --no-daemon
+
+      - name: Prepare APK artifact
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          cp android/app/build/outputs/apk/release/app-release.apk "snapspend-v${VERSION}.apk"
+          echo "APK_FILE=snapspend-v${VERSION}.apk" >> "$GITHUB_ENV"
+          ls -lh "snapspend-v${VERSION}.apk"
+
+      - name: Upload APK as Actions artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: snapspend-android-apk
+          path: ${{ env.APK_FILE }}
+          retention-days: 30
+
+      - name: Publish APK to GitHub Pre-release
+        if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || 'latest-apk' }}
+          name: SnapSpend Android APK (${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || 'Latest Build' }})
+          body: |
+            Standalone Android release APK (`arm64-v8a`) built with **Expo SDK 58**, **React Native 0.88.2** (Hermes + New Architecture), and on-device **ML Kit OCR** (`react-native-mlkit-ocr`).
+
+            - Download and install the `.apk` directly on your Android phone (allow *Install from unknown sources* when prompted).
+            - Built from commit `${{ github.sha }}`.
+          prerelease: ${{ !startsWith(github.ref, 'refs/tags/v') }}
+          files: ${{ env.APK_FILE }}
