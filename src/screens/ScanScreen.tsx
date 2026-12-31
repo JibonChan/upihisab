@@ -1,7 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   Image,
   Keyboard,
   ScrollView,
@@ -19,6 +18,7 @@ import { MIN_SCAN_ANIMATION_MS, ScanningOverlay } from '../components/ScanningOv
 import { ScreenFadeIn } from '../components/ScreenFadeIn';
 import { CATEGORIES, getCategoryMeta } from '../constants/categories';
 import { useApp, useTheme } from '../context/AppContext';
+import { useFeedback } from '../context/FeedbackContext';
 import { markDuplicates } from '../services/deduplicator';
 import { extractTextFromScreenshot } from '../services/ocrService';
 import {
@@ -37,6 +37,7 @@ import { formatCurrency } from '../utils/format';
 export function ScanScreen() {
   const { expenses, settings, importParsedTransactions } = useApp();
   const { colors, isDark } = useTheme();
+  const { showDialog, showToast } = useFeedback();
   const styles = useMemo(() => createStyles(colors), [colors]);
 
   const [selectedImages, setSelectedImages] = useState<string[]>([]);
@@ -130,10 +131,11 @@ export function ScanScreen() {
   const handlePickScreenshots = async () => {
     const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!permission.granted) {
-      Alert.alert(
-        'Photo access required',
-        'Please allow access to your photo library to upload GPay or PhonePe screenshots.'
-      );
+      showDialog({
+        title: 'Photo access required',
+        message: 'Please allow access to your photo library to upload GPay or PhonePe screenshots.',
+        variant: 'warning',
+      });
       return;
     }
 
@@ -155,10 +157,11 @@ export function ScanScreen() {
   const handleTakePhoto = async () => {
     const permission = await ImagePicker.requestCameraPermissionsAsync();
     if (!permission.granted) {
-      Alert.alert(
-        'Camera access required',
-        'Please allow camera access to photograph payment history.'
-      );
+      showDialog({
+        title: 'Camera access required',
+        message: 'Please allow camera access to photograph payment history.',
+        variant: 'warning',
+      });
       return;
     }
 
@@ -255,7 +258,11 @@ export function ScanScreen() {
     Keyboard.dismiss();
     const cleaned = textToParse.trim();
     if (!cleaned) {
-      Alert.alert('No text to parse', 'Upload a screenshot or paste OCR text first.');
+      showDialog({
+        title: 'No text to parse',
+        message: 'Upload a screenshot or paste OCR text first.',
+        variant: 'info',
+      });
       return;
     }
 
@@ -279,7 +286,11 @@ export function ScanScreen() {
           'No transactions could be extracted from this text. Make sure each payment line includes a merchant name and amount (e.g. "Blinkit ₹297" or "Blinkit 297" followed by a date like "30 December").';
         setWarning(msg);
         setParsedItems([]);
-        Alert.alert('No expenses found', msg);
+        showDialog({
+          title: 'No expenses found',
+          message: msg,
+          variant: 'warning',
+        });
         return;
       }
 
@@ -291,6 +302,10 @@ export function ScanScreen() {
         selectedImages.length > 0 ? 'on_device' : engineUsed
       );
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      showToast(
+        `Found ${result.transactions.length} transaction${result.transactions.length === 1 ? '' : 's'}`,
+        'success'
+      );
     } finally {
       setIsParsing(false);
     }
@@ -317,7 +332,11 @@ export function ScanScreen() {
 
   const handleImport = async () => {
     if (summary.selectedCount === 0) {
-      Alert.alert('Nothing selected', 'Select at least one transaction to import.');
+      showDialog({
+        title: 'Nothing selected',
+        message: 'Select at least one transaction to import.',
+        variant: 'info',
+      });
       return;
     }
 
@@ -331,12 +350,13 @@ export function ScanScreen() {
     });
 
     void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    Alert.alert(
-      'Expenses Imported',
-      `Added ${importedCount} transaction${importedCount === 1 ? '' : 's'} to your expense tracker.${
+    showDialog({
+      title: 'Expenses Imported',
+      message: `Added ${importedCount} transaction${importedCount === 1 ? '' : 's'} to your expense tracker.${
         summary.duplicates > 0 ? `\nFlagged ${summary.duplicates} duplicate(s).` : ''
-      }`
-    );
+      }`,
+      variant: 'success',
+    });
     setParsedItems([]);
     setSelectedImages([]);
     setRawText('');

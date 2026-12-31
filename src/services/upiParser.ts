@@ -558,8 +558,12 @@ export function parseUpiScreenshotText(
     consumedIndices.add(i);
   }
 
-  // Statistical detection for ML Kit misreading `₹` as leading digit `7`
-  // e.g. 730, 7297, 71,068.60, 713, 715, 770, 7280, 75,000
+  // Statistical detection for ML Kit globally misreading `₹` as leading digit `7`
+  // Only triggers when:
+  //   1. At least 5 rows lack an explicit currency symbol
+  //   2. At least 80% of those rows start with `7` (p < 0.001 by coincidence)
+  //   3. The OCR did NOT already recognize real `₹` symbols cleanly elsewhere
+  const explicitRupeeCount = draft.filter((d) => d.hasExplicitCurrency).length;
   const implicitCurrencyRows = draft.filter((d) => !d.hasExplicitCurrency);
   const leadingSevenRows = implicitCurrencyRows.filter((d) => {
     const clean = d.rawNumStr.replace(/,/g, '');
@@ -567,17 +571,20 @@ export function parseUpiScreenshotText(
   });
 
   const shouldFixBatchSeven =
-    implicitCurrencyRows.length >= 3 &&
-    leadingSevenRows.length / implicitCurrencyRows.length >= 0.5;
+    explicitRupeeCount <= 1 &&
+    implicitCurrencyRows.length >= 5 &&
+    leadingSevenRows.length / implicitCurrencyRows.length >= 0.8;
 
   let fixedRupeeSevenMisread = false;
 
   const transactions = draft.map((entry) => {
+    const clean = entry.rawNumStr.replace(/,/g, '');
     if (
       shouldFixBatchSeven &&
       !entry.hasExplicitCurrency &&
-      entry.rawNumStr.replace(/,/g, '').startsWith('7') &&
-      entry.rawNumStr.replace(/,/g, '').length >= 2
+      clean.startsWith('7') &&
+      clean.length >= 2 &&
+      !/^70+$/.test(clean)
     ) {
       const stripped = stripLeadingRupeeSeven(entry.rawNumStr);
       if (stripped) {

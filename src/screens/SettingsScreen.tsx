@@ -1,6 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
-  Alert,
   Keyboard,
   ScrollView,
   StyleSheet,
@@ -16,6 +15,7 @@ import * as Haptics from 'expo-haptics';
 import appConfig from '../../app.json';
 import { ScreenFadeIn } from '../components/ScreenFadeIn';
 import { useApp, useTheme } from '../context/AppContext';
+import { useFeedback } from '../context/FeedbackContext';
 import { exportExpensesToCsv, exportExpensesToJson } from '../services/exportService';
 import { radius, spacing, type ThemeColors } from '../theme';
 import type { OcrMode, ThemeMode } from '../types';
@@ -61,6 +61,7 @@ const CURRENCY_OPTIONS = ['₹', '$', '€', '£'];
 export function SettingsScreen() {
   const { expenses, scans, settings, updateSettings, clearAllData } = useApp();
   const { colors, isDark } = useTheme();
+  const { showDialog, showToast } = useFeedback();
   const styles = useMemo(() => createStyles(colors), [colors]);
 
   const [dailyBudgetInput, setDailyBudgetInput] = useState(String(settings.dailyBudget));
@@ -89,18 +90,30 @@ export function SettingsScreen() {
     const daily = parseFloat(dailyBudgetInput.replace(/,/g, ''));
     const monthly = parseFloat(monthlyBudgetInput.replace(/,/g, ''));
     if (isNaN(daily) || daily < 0 || isNaN(monthly) || monthly < 0) {
-      Alert.alert('Invalid budget', 'Please enter valid non-negative numbers for your budgets.');
+      showDialog({
+        title: 'Invalid budget',
+        message: 'Please enter valid non-negative numbers for your budgets.',
+        variant: 'warning',
+      });
       return;
     }
     void updateSettings({ dailyBudget: daily, monthlyBudget: monthly });
     void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    Alert.alert('Saved', 'Your budget targets have been updated.');
+    showToast('Budget targets saved', 'success');
   };
 
   const saveOcrConfig = () => {
     Keyboard.dismiss();
-    if (settings.ocrMode === 'custom_api' && customUrl.trim() && !/^https?:\/\//i.test(customUrl.trim())) {
-      Alert.alert('Invalid URL', 'Endpoint URL must start with https:// or http://');
+    if (
+      settings.ocrMode === 'custom_api' &&
+      customUrl.trim() &&
+      !/^https?:\/\//i.test(customUrl.trim())
+    ) {
+      showDialog({
+        title: 'Invalid URL',
+        message: 'Endpoint URL must start with https:// or http://',
+        variant: 'warning',
+      });
       return;
     }
     void updateSettings({
@@ -108,45 +121,68 @@ export function SettingsScreen() {
       customOcrEndpoint: customUrl.trim(),
     });
     void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    Alert.alert('Saved', 'OCR configuration updated.');
+    showToast('OCR configuration updated', 'success');
   };
 
   const handleExportCsv = () => {
     if (expenses.length === 0) {
-      Alert.alert('No data', 'Scan or add at least one expense before exporting CSV.');
+      showDialog({
+        title: 'No data to export',
+        message: 'Scan or add at least one expense before exporting CSV.',
+        variant: 'info',
+      });
       return;
     }
-    void exportExpensesToCsv(expenses).catch((e) =>
-      Alert.alert('Export failed', e instanceof Error ? e.message : 'Unable to export CSV.')
-    );
+    void exportExpensesToCsv(expenses)
+      .then(() => showToast('CSV export ready', 'success'))
+      .catch((e) =>
+        showDialog({
+          title: 'Export failed',
+          message: e instanceof Error ? e.message : 'Unable to export CSV.',
+          variant: 'danger',
+        })
+      );
   };
 
   const handleExportJson = () => {
     if (expenses.length === 0) {
-      Alert.alert('No data', 'Scan or add at least one expense before backing up.');
+      showDialog({
+        title: 'No data to back up',
+        message: 'Scan or add at least one expense before backing up.',
+        variant: 'info',
+      });
       return;
     }
-    void exportExpensesToJson(expenses).catch((e) =>
-      Alert.alert('Backup failed', e instanceof Error ? e.message : 'Unable to export JSON.')
-    );
+    void exportExpensesToJson(expenses)
+      .then(() => showToast('JSON backup ready', 'success'))
+      .catch((e) =>
+        showDialog({
+          title: 'Backup failed',
+          message: e instanceof Error ? e.message : 'Unable to export JSON.',
+          variant: 'danger',
+        })
+      );
   };
 
   const handleClear = () => {
-    Alert.alert(
-      'Clear all expenses?',
-      'This removes all saved expenses and scan history from this device. Your settings will stay intact.',
-      [
-        { text: 'Cancel', style: 'cancel' },
+    showDialog({
+      title: 'Clear all expenses?',
+      message:
+        'This removes all saved expenses and scan history from this device. Your settings will stay intact.',
+      variant: 'danger',
+      actions: [
+        { label: 'Cancel', style: 'cancel' },
         {
-          text: 'Clear All',
+          label: 'Clear All',
           style: 'destructive',
           onPress: () => {
             void clearAllData();
             void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+            showToast('All local data cleared', 'warning');
           },
         },
-      ]
-    );
+      ],
+    });
   };
 
   return (

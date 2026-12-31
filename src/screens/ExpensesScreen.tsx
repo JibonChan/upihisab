@@ -1,6 +1,5 @@
 import React, { useMemo, useState } from 'react';
 import {
-  Alert,
   SectionList,
   StyleSheet,
   Text,
@@ -14,6 +13,7 @@ import { ExpenseModal } from '../components/ExpenseModal';
 import { ExpenseRow } from '../components/ExpenseRow';
 import { ScreenFadeIn } from '../components/ScreenFadeIn';
 import { useApp, useTheme } from '../context/AppContext';
+import { useFeedback } from '../context/FeedbackContext';
 import { exportExpensesToCsv } from '../services/exportService';
 import { radius, spacing, type ThemeColors } from '../theme';
 import type { Expense, PaymentApp, TransactionType } from '../types';
@@ -32,6 +32,7 @@ interface DaySection {
 export function ExpensesScreen() {
   const { expenses, settings, addManualExpense, updateExpense, deleteExpense } = useApp();
   const { colors } = useTheme();
+  const { showDialog, showToast } = useFeedback();
   const styles = useMemo(() => createStyles(colors), [colors]);
 
   const [query, setQuery] = useState('');
@@ -76,13 +77,22 @@ export function ExpensesScreen() {
 
   const handleExport = async () => {
     if (expenses.length === 0) {
-      Alert.alert('No data', 'Add or scan expenses before exporting.');
+      showDialog({
+        title: 'No data to export',
+        message: 'Add or scan at least one expense before exporting.',
+        variant: 'info',
+      });
       return;
     }
     try {
       await exportExpensesToCsv(expenses);
+      showToast('CSV export ready', 'success');
     } catch (err) {
-      Alert.alert('Export failed', err instanceof Error ? err.message : 'Unable to export CSV.');
+      showDialog({
+        title: 'Export failed',
+        message: err instanceof Error ? err.message : 'Unable to export CSV.',
+        variant: 'danger',
+      });
     }
   };
 

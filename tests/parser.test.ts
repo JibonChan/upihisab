@@ -291,5 +291,24 @@ AS01UC0620 710
   assert.equal(result.transactions[5].amount, 10);
 });
 
+test('does NOT falsely strip leading 7 from normal small batches with ₹70 or ₹75', () => {
+  const normalOcr = `Search transactions
+2026
+Diganta Paratha 70
+30 December
+Chai Shop 75
+30 December
+Blinkit 200
+30 December`;
+
+  const result = parseUpiScreenshotText(normalOcr);
+  assert.equal(result.fixedRupeeSevenMisread, false);
+  assert.equal(result.transactions.length, 3);
+  assert.equal(result.transactions[0].amount, 70);
+  assert.equal(result.transactions[1].amount, 75);
+  assert.equal(result.transactions[2].amount, 200);
+});
+
+
 
 

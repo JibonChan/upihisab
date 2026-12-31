@@ -6,6 +6,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { AnimatedSplash } from './src/components/AnimatedSplash';
 import { AppProvider, useTheme } from './src/context/AppContext';
+import { FeedbackProvider } from './src/context/FeedbackContext';
 import { ExpensesScreen } from './src/screens/ExpensesScreen';
 import { HomeScreen } from './src/screens/HomeScreen';
 import { ScanScreen } from './src/screens/ScanScreen';
@@ -95,7 +96,9 @@ export default function App() {
   return (
     <SafeAreaProvider>
       <AppProvider>
-        <AppNavigator />
+        <FeedbackProvider>
+          <AppNavigator />
+        </FeedbackProvider>
       </AppProvider>
     </SafeAreaProvider>
   );

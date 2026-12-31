@@ -1,6 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
-  Alert,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -14,6 +13,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { CATEGORIES } from '../constants/categories';
 import { useTheme } from '../context/AppContext';
+import { useFeedback } from '../context/FeedbackContext';
 import { radius, spacing, type ThemeColors } from '../theme';
 import type { Expense, ExpenseCategoryId, PaymentApp, TransactionType } from '../types';
 import { getTodayISO } from '../utils/format';
@@ -45,6 +45,7 @@ export function ExpenseModal({
   onDelete,
 }: ExpenseModalProps) {
   const { colors, isDark } = useTheme();
+  const { showDialog, showToast } = useFeedback();
   const styles = useMemo(() => createStyles(colors), [colors]);
 
   const [merchant, setMerchant] = useState('');
@@ -72,15 +73,27 @@ export function ExpenseModal({
   const handleSave = () => {
     const parsedAmount = parseFloat(amount.replace(/,/g, ''));
     if (!merchant.trim()) {
-      Alert.alert('Missing merchant', 'Please enter who you paid or received money from.');
+      showDialog({
+        title: 'Missing merchant',
+        message: 'Please enter who you paid or received money from.',
+        variant: 'warning',
+      });
       return;
     }
     if (isNaN(parsedAmount) || parsedAmount <= 0) {
-      Alert.alert('Invalid amount', 'Please enter an amount greater than 0.');
+      showDialog({
+        title: 'Invalid amount',
+        message: 'Please enter an amount greater than 0.',
+        variant: 'warning',
+      });
       return;
     }
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date.trim())) {
-      Alert.alert('Invalid date', 'Use YYYY-MM-DD format (e.g. 2026-12-30).');
+      showDialog({
+        title: 'Invalid date',
+        message: 'Use YYYY-MM-DD format (e.g. 2026-12-30).',
+        variant: 'warning',
+      });
       return;
     }
     void onSave({
@@ -93,22 +106,29 @@ export function ExpenseModal({
       source,
       notes: notes.trim() || undefined,
     });
+    showToast(initial ? 'Transaction updated' : 'Expense added', 'success');
     onClose();
   };
 
   const confirmDelete = () => {
     if (!initial || !onDelete) return;
-    Alert.alert('Delete expense?', `Remove "${initial.merchant}" from your records?`, [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Delete',
-        style: 'destructive',
-        onPress: () => {
-          void onDelete(initial.id);
-          onClose();
+    showDialog({
+      title: 'Delete expense?',
+      message: `Remove "${initial.merchant}" from your records?`,
+      variant: 'danger',
+      actions: [
+        { label: 'Cancel', style: 'cancel' },
+        {
+          label: 'Delete',
+          style: 'destructive',
+          onPress: () => {
+            void onDelete(initial.id);
+            showToast('Expense deleted', 'warning');
+            onClose();
+          },
         },
-      },
-    ]);
+      ],
+    });
   };
 
   return (
