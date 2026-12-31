@@ -1,4 +1,4 @@
-# SnapSpend — GPay & PhonePe Screenshot Expense Tracker
+# AutoHisab — GPay & PhonePe Screenshot Expense Tracker
 
 A React Native (Expo + TypeScript) mobile app designed for shipping to both the **Google Play Store** and **Apple App Store**.
 

@@ -528,7 +528,7 @@ export function SettingsScreen() {
           </View>
 
           <Text style={styles.version}>
-            SnapSpend v{appVersion} (build {buildCode}) • React Native & Expo
+            AutoHisab v{appVersion} (build {buildCode}) • React Native & Expo
           </Text>
         </ScrollView>
       </ScreenFadeIn>

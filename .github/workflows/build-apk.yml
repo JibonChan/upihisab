@@ -56,7 +56,7 @@ jobs:
           VERSION=$(node -p "require('./package.json').version")
           BUILD_CODE=$(node -p "require('./app.json').expo.android.versionCode")
           SHORT_SHA=$(echo "$GITHUB_SHA" | cut -c1-7)
-          APK_NAME="snapspend-v${VERSION}-b${BUILD_CODE}-${SHORT_SHA}.apk"
+          APK_NAME="autohisab-v${VERSION}-b${BUILD_CODE}-${SHORT_SHA}.apk"
           cp android/app/build/outputs/apk/release/app-release.apk "$APK_NAME"
           echo "APK_FILE=$APK_NAME" >> "$GITHUB_ENV"
           echo "APP_VERSION=v${VERSION}-b${BUILD_CODE}" >> "$GITHUB_ENV"
@@ -66,7 +66,7 @@ jobs:
       - name: Upload APK as Actions artifact
         uses: actions/upload-artifact@v4
         with:
-          name: snapspend-${{ env.APP_VERSION }}-${{ env.SHORT_SHA }}
+          name: autohisab-${{ env.APP_VERSION }}-${{ env.SHORT_SHA }}
           path: ${{ env.APK_FILE }}
           retention-days: 30
 
@@ -75,9 +75,9 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || env.APP_VERSION }}
-          name: SnapSpend Android APK (${{ env.APP_VERSION }} • ${{ env.SHORT_SHA }})
+          name: AutoHisab Android APK (${{ env.APP_VERSION }} • ${{ env.SHORT_SHA }})
           body: |
-            Standalone Android release APK (`arm64-v8a`) built with **Expo SDK 58**, **React Native 0.88.2** (Hermes + New Architecture), and bundled offline **ML Kit OCR**.
+            Standalone Android release APK (`arm64-v8a`) built with **Expo SDK 58**, **React Native 0.88.2** (Hermes + New Architecture), and bundled offline **ML Kit OCR** (Latin + Devanagari).
 
             - **Version:** `${{ env.APP_VERSION }}`
             - **Commit:** `${{ github.sha }}`
@@ -92,7 +92,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: latest-apk
-          name: SnapSpend Latest APK (${{ env.APP_VERSION }} • ${{ env.SHORT_SHA }})
+          name: AutoHisab Latest APK (${{ env.APP_VERSION }} • ${{ env.SHORT_SHA }})
           body: |
             Always points to the latest `main` build.
 

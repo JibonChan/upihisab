@@ -1,12 +1,12 @@
 {
   "expo": {
-    "name": "SnapSpend",
-    "slug": "snapspend",
-    "version": "1.3.0",
+    "name": "AutoHisab",
+    "slug": "autohisab",
+    "version": "1.4.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
-    "scheme": "snapspend",
+    "scheme": "autohisab",
     "splash": {
       "image": "./assets/splash-icon.png",
       "resizeMode": "contain",
@@ -14,17 +14,17 @@
     },
     "ios": {
       "supportsTablet": false,
-      "bundleIdentifier": "com.snapspend.expensetracker",
-      "buildNumber": "5",
+      "bundleIdentifier": "com.autohisab.expensetracker",
+      "buildNumber": "6",
       "infoPlist": {
-        "NSPhotoLibraryUsageDescription": "SnapSpend reads GPay and PhonePe payment history screenshots you select to automatically track your daily expenses.",
-        "NSCameraUsageDescription": "SnapSpend uses the camera so you can photograph payment history receipts and track expenses.",
+        "NSPhotoLibraryUsageDescription": "AutoHisab reads GPay and PhonePe payment history screenshots you select to automatically track your daily expenses.",
+        "NSCameraUsageDescription": "AutoHisab uses the camera so you can photograph payment history receipts and track expenses.",
         "ITSAppUsesNonExemptEncryption": false
       }
     },
     "android": {
-      "package": "com.snapspend.expensetracker",
-      "versionCode": 5,
+      "package": "com.autohisab.expensetracker",
+      "versionCode": 6,
       "adaptiveIcon": {
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
@@ -47,8 +47,8 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "Allow SnapSpend to read your GPay and PhonePe screenshots to extract daily expenses.",
-          "cameraPermission": "Allow SnapSpend to take photos of payment history screens."
+          "photosPermission": "Allow AutoHisab to read your GPay and PhonePe screenshots to extract daily expenses.",
+          "cameraPermission": "Allow AutoHisab to take photos of payment history screens."
         }
       ]
     ]

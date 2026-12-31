@@ -1,4 +1,4 @@
-# Shipping SnapSpend to Google Play Store & Apple App Store
+# Shipping AutoHisab to Google Play Store & Apple App Store
 
 This project is built with **React Native + Expo** and preconfigured with `app.json` and `eas.json` for cloud builds via **EAS Build**.
 
@@ -6,7 +6,7 @@ This project is built with **React Native + Expo** and preconfigured with `app.j
 - An [Expo](https://expo.dev) account (free tier works for builds).
 - A **Google Play Developer** account (\$25 one-time) for Android.
 - An **Apple Developer Program** membership (\$99/year) for iOS.
-- Replace `com.snapspend.expensetracker` in `app.json` with your own unique reverse-domain identifier.
+- Replace `com.autohisab.expensetracker` in `app.json` with your own unique reverse-domain identifier.
 
 ## 2. Enable On-Device Offline OCR (Optional Native Module)
 Expo Go cannot load custom native ML Kit modules, so the app gracefully runs with:

@@ -98,7 +98,7 @@ export function HomeScreen() {
                 <Text style={styles.brandMarkGlyph}>₹</Text>
               </View>
               <View>
-                <Text style={styles.brand}>SnapSpend</Text>
+                <Text style={styles.brand}>AutoHisab</Text>
                 <Text style={styles.subtitle}>GPay & PhonePe Expense Tracker</Text>
               </View>
             </View>

@@ -9,7 +9,7 @@ interface AnimatedSplashProps {
 }
 
 /**
- * Animated startup splash screen displaying the SnapSpend emblem.
+ * Animated startup splash screen displaying the AutoHisab emblem.
  *
  * NOTE: Replace the emblem view inside `logoBadge` with `<Image source={require('../../assets/logo.png')} />`
  * once you upload the custom logo asset from your "Brainstorming logo ideas" chat.
@@ -180,7 +180,7 @@ export function AnimatedSplash({ isDark, onFinish }: AnimatedSplashProps) {
           { opacity: textOpacity, transform: [{ translateY: textTranslateY }] },
         ]}
       >
-        <Text style={styles.brandName}>SnapSpend</Text>
+        <Text style={styles.brandName}>AutoHisab</Text>
         <Text style={styles.tagline}>Smart UPI Expense Tracker</Text>
       </Animated.View>
     </Animated.View>

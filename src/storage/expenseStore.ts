@@ -2,9 +2,9 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { AppSettings, Expense, ScanRecord } from '../types';
 
 const KEYS = {
-  expenses: '@snapspend/expenses_v1',
-  scans: '@snapspend/scans_v1',
-  settings: '@snapspend/settings_v1',
+  expenses: '@autohisab/expenses_v1',
+  scans: '@autohisab/scans_v1',
+  settings: '@autohisab/settings_v1',
 };
 
 export const DEFAULT_SETTINGS: AppSettings = {
