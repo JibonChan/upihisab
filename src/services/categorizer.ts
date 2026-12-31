@@ -2,6 +2,9 @@ import { CATEGORIES } from '../constants/categories';
 import type { ExpenseCategoryId, TransactionType } from '../types';
 import { normalizeText } from '../utils/format';
 
+// Matches Indian vehicle registration plates like AS01UC0620, KA01AB1234, MH12DE1433
+const VEHICLE_PLATE_REGEX = /^[A-Z]{2}\s?\d{2}\s?[A-Z]{1,2}\s?\d{4}$/i;
+
 /**
  * Classifies a UPI merchant description into an expense category.
  * Checks income/refund keywords for credits first, then scores merchant keywords.
@@ -11,7 +14,8 @@ export function categorizeTransaction(
   type: TransactionType = 'debit',
   rawText = ''
 ): ExpenseCategoryId {
-  const normalizedMerchant = normalizeText(merchant);
+  const trimmed = merchant.trim();
+  const normalizedMerchant = normalizeText(trimmed);
   const combined = `${normalizedMerchant} ${normalizeText(rawText)}`;
 
   if (type === 'credit') {
@@ -20,6 +24,11 @@ export function categorizeTransaction(
       return 'income';
     }
     return 'income';
+  }
+
+  // Indian vehicle plate merchant names are almost always auto/cab/parking/transport
+  if (VEHICLE_PLATE_REGEX.test(trimmed)) {
+    return 'transport';
   }
 
   let bestCategory: ExpenseCategoryId = 'other';
@@ -44,8 +53,12 @@ export function categorizeTransaction(
     }
   }
 
-  // Heuristic: "To First Last" style person-to-person transfer
-  if (bestCategory === 'other' && /^[a-z]+\s+[a-z]+(\s+[a-z]+)?$/.test(normalizedMerchant)) {
+  // Heuristic: "First Last", "Mr Jamal Sheikh", or 3-word person names -> transfer
+  const nameWithoutTitle = normalizedMerchant.replace(/^(mr|mrs|ms|dr|shri|smt)\s+/, '');
+  if (
+    bestCategory === 'other' &&
+    /^[a-z]+\s+[a-z]+(\s+[a-z]+)?$/.test(nameWithoutTitle)
+  ) {
     return 'transfer';
   }
 

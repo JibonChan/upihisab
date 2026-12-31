@@ -6,9 +6,62 @@ import { buildFingerprint, markDuplicates } from '../src/services/deduplicator';
 import { detectPaymentApp, parseUpiScreenshotText } from '../src/services/upiParser';
 import type { Expense } from '../src/types';
 
-test('detects GPay vs PhonePe correctly', () => {
+test('detects GPay vs PhonePe correctly (including headerless GPay list)', () => {
   assert.equal(detectPaymentApp('Google Pay\nTransaction History\nCompleted'), 'gpay');
+  assert.equal(detectPaymentApp('Search transactions\nStatus\nPayment method\nDate'), 'gpay');
   assert.equal(detectPaymentApp('PhonePe\nPaid to Zomato\nDebited from XXXX 4821'), 'phonepe');
+});
+
+test('parses real GPay scrolling screenshot without counting monthly total as an expense', () => {
+  const sample = SAMPLE_SCREENSHOTS.find((s) => s.id === 'gpay_scroll_real')!;
+  const result = parseUpiScreenshotText(sample.getOcrText(), { autoExcludeFailed: true });
+
+  assert.equal(result.source, 'gpay');
+  assert.equal(result.summaryTotal, 65748.51, 'Should capture December summary total');
+  assert.equal(result.transactions.length, 16, 'Should parse 16 real transactions and skip monthly total');
+
+  const bijoy = result.transactions[0];
+  assert.equal(bijoy.merchant, 'BIJOY DAS');
+  assert.equal(bijoy.amount, 30);
+  assert.equal(bijoy.date, '2026-12-31');
+  assert.equal(bijoy.category, 'transfer');
+
+  const partha = result.transactions[1];
+  assert.equal(partha.merchant, 'Partha pratim kalita');
+  assert.equal(partha.amount, 5000);
+  assert.equal(partha.date, '2026-12-31');
+
+  const blinkit = result.transactions.find((t) => /blinkit/i.test(t.merchant));
+  assert.ok(blinkit);
+  assert.equal(blinkit.date, '2026-12-30');
+  assert.equal(blinkit.category, 'groceries');
+
+  const autope = result.transactions.find((t) => /autope/i.test(t.merchant));
+  assert.ok(autope);
+  assert.equal(autope.merchant, 'autope payment solutions private lim...');
+  assert.equal(autope.amount, 1068.6);
+  assert.equal(autope.category, 'bills');
+
+  const zudio = result.transactions.find((t) => /zudio/i.test(t.merchant));
+  assert.ok(zudio);
+  assert.equal(zudio.merchant, 'Zudio Guwahati W046 Conversion Z654');
+  assert.equal(zudio.amount, 597);
+  assert.equal(zudio.category, 'shopping');
+
+  const plate = result.transactions.find((t) => t.merchant === 'AS01UC0620');
+  assert.ok(plate);
+  assert.equal(plate.category, 'transport');
+
+  const panShops = result.transactions.filter((t) => /master pan shop/i.test(t.merchant));
+  assert.equal(panShops.length, 3, 'Should keep all 3 repeated MASTER PAN SHOP rows');
+
+  const paratha = result.transactions.find((t) => /paratha/i.test(t.merchant));
+  assert.ok(paratha);
+  assert.equal(paratha.category, 'food');
+
+  const chicken = result.transactions.find((t) => /chicken/i.test(t.merchant));
+  assert.ok(chicken);
+  assert.equal(chicken.category, 'food');
 });
 
 test('parses sample GPay screenshot including failed payment and cashback', () => {
@@ -57,16 +110,52 @@ test('parses sample PhonePe screenshot with UTR and Indian comma formatting', ()
   assert.equal(received.amount, 800);
 });
 
-test('categorizer maps Indian merchants accurately', () => {
+test('categorizer maps Indian merchants and vehicle plates accurately', () => {
   assert.equal(categorizeTransaction('Blinkit Grocery', 'debit'), 'groceries');
   assert.equal(categorizeTransaction('Uber India', 'debit'), 'transport');
+  assert.equal(categorizeTransaction('AS01UC0620', 'debit'), 'transport');
+  assert.equal(categorizeTransaction('Mr JAMAL SHEIKH', 'debit'), 'transfer');
+  assert.equal(categorizeTransaction('Lallan pan shop', 'debit'), 'food');
   assert.equal(categorizeTransaction('Jio Prepaid Recharge', 'debit'), 'bills');
   assert.equal(categorizeTransaction('Apollo Pharmacy', 'debit'), 'health');
   assert.equal(categorizeTransaction('Netflix India', 'debit'), 'entertainment');
   assert.equal(categorizeTransaction('Amazon Pay India', 'debit'), 'shopping');
 });
 
-test('markDuplicates flags existing UTR and duplicate entries within same batch', () => {
+test('markDuplicates is count-aware for legitimate repeated same-day payments', () => {
+  const sample = SAMPLE_SCREENSHOTS.find((s) => s.id === 'gpay_scroll_real')!;
+  const parsed = parseUpiScreenshotText(sample.getOcrText());
+
+  const existing: Expense[] = [
+    {
+      id: 'exp_pan_1',
+      merchant: 'MASTER PAN SHOP',
+      amount: 13,
+      type: 'debit',
+      category: 'food',
+      date: '2026-12-30',
+      source: 'gpay',
+      status: 'completed',
+      fingerprint: buildFingerprint({
+        date: '2026-12-30',
+        amount: 13,
+        type: 'debit',
+        merchant: 'MASTER PAN SHOP',
+      }),
+      createdAt: new Date().toISOString(),
+    },
+  ];
+
+  const checked = markDuplicates(parsed.transactions, existing, true);
+  const panShops = checked.filter((t) => t.merchant === 'MASTER PAN SHOP');
+  assert.equal(panShops.length, 3);
+  assert.equal(panShops[0].isDuplicate, true);
+  assert.equal(panShops[0].selected, false, '1st copy already saved in DB -> unchecked');
+  assert.equal(panShops[1].selected, true, '2nd copy is new -> kept selected');
+  assert.equal(panShops[2].selected, true, '3rd copy is new -> kept selected');
+});
+
+test('markDuplicates flags existing UTR duplicates', () => {
   const sample = SAMPLE_SCREENSHOTS.find((s) => s.id === 'phonepe_today')!;
   const parsed = parseUpiScreenshotText(sample.getOcrText());
   const zomato = parsed.transactions.find((t) => /zomato/i.test(t.merchant))!;
@@ -93,8 +182,7 @@ test('markDuplicates flags existing UTR and duplicate entries within same batch'
     },
   ];
 
-  // Add a second copy of zomato inside the same batch to verify intra-batch dedup
-  const checked = markDuplicates([...parsed.transactions], existing, true);
+  const checked = markDuplicates(parsed.transactions, existing, true);
   const flaggedZomato = checked.find((t) => t.utr === '436598765432')!;
   assert.equal(flaggedZomato.isDuplicate, true);
   assert.equal(flaggedZomato.selected, false);

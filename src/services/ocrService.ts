@@ -39,7 +39,16 @@ async function runGeminiVisionOcr(imageUri: string, apiKey: string): Promise<Ocr
   const base64 = await readImageAsBase64(imageUri);
   const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${encodeURIComponent(apiKey.trim())}`;
 
-  const prompt = `Extract every UPI payment transaction from this GPay or PhonePe screenshot.
+  const prompt = `Extract every individual UPI payment transaction from this GPay or PhonePe screenshot (it may be a dark-mode scrolling screenshot).
+Important rules:
+- IGNORE the monthly summary total row at the top (e.g. "2026 December ₹65,748.51").
+- Read the year from the month header (e.g. 2026) and combine it with each row's date (e.g. "31 December" -> "2026-12-31").
+- Combine multi-line merchant names into one clean string (e.g. "autope payment" + "solutions private lim..." -> "autope payment solutions private lim...").
+- Preserve ALL visible complete rows in order, even if the same merchant and amount repeat on the same day.
+- Ignore circular single-letter avatar icons.
+- If a row at the very bottom edge is cut off / unreadable, skip it.
+- Amounts without a "+" sign in GPay outgoing history should be "debit"; green "+" amounts are "credit".
+
 Return ONLY valid JSON matching this schema:
 {
   "app": "gpay" | "phonepe" | "other",

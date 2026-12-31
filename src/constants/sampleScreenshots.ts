@@ -11,6 +11,52 @@ export interface SampleScreenshot {
 
 export const SAMPLE_SCREENSHOTS: SampleScreenshot[] = [
   {
+    id: 'gpay_scroll_real',
+    label: 'GPay • Scrolling History',
+    source: 'gpay',
+    description: 'Dark-mode list with monthly header, wrapped names & same-day repeats',
+    getOcrText: () => `Search transactions
+Status
+Payment method
+Date
+2026
+December ₹65,748.51
+BIJOY DAS ₹30
+31 December
+Partha pratim kalita ₹5,000
+31 December
+Blinkit ₹297
+30 December
+Lallan pan shop ₹115
+30 December
+Mr JAMAL SHEIKH ₹13
+30 December
+RUMI BEGUM ₹90
+30 December
+Rishi Mazumdar ₹54
+30 December
+autope payment ₹1,068.60
+solutions private lim...
+30 December
+AS01UC0620 ₹10
+30 December
+MASTER PAN SHOP ₹13
+30 December
+Zudio Guwahati W046 ₹597
+Conversion Z654
+30 December
+MASTER PAN SHOP ₹13
+30 December
+MASTER PAN SHOP ₹13
+30 December
+MALATI MANI DAS ₹15
+30 December
+Diganta Paratha ₹70
+30 December
+Kabil Chicken Shop ₹280
+30 December`,
+  },
+  {
     id: 'gpay_today',
     label: 'GPay • Today (6 txns)',
     source: 'gpay',

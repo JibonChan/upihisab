@@ -12,6 +12,8 @@ export const CATEGORIES: CategoryMeta[] = [
       'mcdonald', 'starbucks', 'chai', 'tea', 'coffee', 'cafe', 'bakery',
       'biryani', 'restaurant', 'hotel', 'udupi', 'darshini', 'tiffin',
       'sweets', 'juice', 'food', 'kitchen', 'canteen', 'dhaba', 'subway',
+      'pan shop', 'paan shop', 'paan', 'paratha', 'momo', 'momos', 'roll',
+      'chicken shop', 'mutton', 'poultry', 'diner', 'thali', 'eatery', 'snacks',
     ],
   },
   {
@@ -63,7 +65,7 @@ export const CATEGORIES: CategoryMeta[] = [
       'act fibernet', 'hathway', 'bescom', 'electricity', 'water bill',
       'gas', 'indane', 'hp gas', 'bharat gas', 'rent', 'maintenance',
       'credit card', 'emi', 'insurance', 'lic', 'fastag', 'postpaid', 'dth',
-      'tata play', 'bill',
+      'tata play', 'bill', 'autope', 'autopay',
     ],
   },
   {
