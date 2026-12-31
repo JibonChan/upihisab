@@ -8,6 +8,7 @@ if (!fs.existsSync(mlkitDir)) {
 
 const buildGradlePath = path.join(mlkitDir, 'build.gradle');
 const manifestPath = path.join(mlkitDir, 'src', 'main', 'AndroidManifest.xml');
+const consumerRulesPath = path.join(mlkitDir, 'consumer-rules.pro');
 
 const modernBuildGradle = `apply plugin: 'com.android.library'
 apply plugin: 'kotlin-android'
@@ -25,6 +26,7 @@ android {
     targetSdk safeExtGet('targetSdkVersion', 35)
     versionCode 1
     versionName "1.0"
+    consumerProguardFiles 'consumer-rules.pro'
   }
 
   buildTypes {
@@ -55,7 +57,8 @@ repositories {
 dependencies {
   implementation 'com.facebook.react:react-android'
   implementation "org.jetbrains.kotlin:kotlin-stdlib:\${safeExtGet('kotlinVersion', '2.0.21')}"
-  implementation 'com.google.android.gms:play-services-mlkit-text-recognition:19.0.1'
+  // Bundled offline ML Kit text recognition model (works immediately on first launch, no Play Services lazy download)
+  implementation 'com.google.mlkit:text-recognition:16.0.1'
 }
 `;
 
@@ -68,6 +71,13 @@ const modernManifest = `<manifest xmlns:android="http://schemas.android.com/apk/
 </manifest>
 `;
 
+const consumerRules = `-keep class com.reactnativemlkitocr.** { *; }
+-keep class com.google.mlkit.** { *; }
+-keep class com.google.android.gms.tasks.** { *; }
+-dontwarn com.google.mlkit.**
+`;
+
 fs.writeFileSync(buildGradlePath, modernBuildGradle, 'utf8');
 fs.writeFileSync(manifestPath, modernManifest, 'utf8');
-console.log('[patch-mlkit-ocr] Updated react-native-mlkit-ocr Android Gradle & Manifest for AGP 8+');
+fs.writeFileSync(consumerRulesPath, consumerRules, 'utf8');
+console.log('[patch-mlkit-ocr] Updated react-native-mlkit-ocr (bundled offline model + AGP 8+ + R8 rules)');

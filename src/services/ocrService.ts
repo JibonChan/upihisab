@@ -1,27 +1,76 @@
+import { NativeModules } from 'react-native';
 import * as FileSystem from 'expo-file-system';
 import type { AppSettings, OcrResult, PaymentApp } from '../types';
 
 import { reconstructOcrRows, type MlkitBlock } from './ocrLayout';
 export { reconstructOcrRows, type MlkitBlock, type MlkitLine, type MlkitBounding } from './ocrLayout';
 
+function normalizeImageUri(uri: string): string {
+  if (!uri) return uri;
+  if (uri.startsWith('file://') || uri.startsWith('content://')) {
+    return uri;
+  }
+  if (uri.startsWith('/')) {
+    return `file://${uri}`;
+  }
+  return uri;
+}
+
 /**
- * Dynamically attempts to invoke an on-device ML Kit OCR module if installed
- * in an EAS Development Build / production APK binary.
+ * Attempts to run on-device ML Kit OCR.
+ * Distinguishes clearly between "native module missing (e.g., Expo Go)"
+ * and an actual runtime OCR error so failures are never silently masked.
  */
-async function tryNativeOnDeviceOcr(imageUri: string): Promise<string | null> {
+async function tryNativeOnDeviceOcr(
+  imageUri: string
+): Promise<{ text: string | null; moduleMissing: boolean; error?: string }> {
+  const nativeMlkit = NativeModules?.MlkitOcr;
+  if (!nativeMlkit) {
+    return { text: null, moduleMissing: true };
+  }
+
   try {
-    // Optional native module: react-native-mlkit-ocr (included in standalone APK / EAS build)
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const mod = require('react-native-mlkit-ocr');
     const detector = mod?.default ?? mod;
-    if (detector && typeof detector.detectFromUri === 'function') {
-      const blocks: MlkitBlock[] = await detector.detectFromUri(imageUri);
-      const text = reconstructOcrRows(blocks);
-      return text.trim().length > 0 ? text : null;
+    if (!detector || typeof detector.detectFromUri !== 'function') {
+      return {
+        text: null,
+        moduleMissing: false,
+        error: 'ML Kit OCR native bridge loaded, but detectFromUri is unavailable.',
+      };
     }
-    return null;
-  } catch {
-    return null;
+
+    const normalizedUri = normalizeImageUri(imageUri);
+    let blocks: MlkitBlock[] = [];
+    try {
+      blocks = await detector.detectFromUri(normalizedUri);
+    } catch (uriErr) {
+      // Fallback for plain file paths on some Android devices
+      if (typeof detector.detectFromFile === 'function') {
+        const plainPath = normalizedUri.replace(/^file:\/\//, '');
+        blocks = await detector.detectFromFile(plainPath);
+      } else {
+        throw uriErr;
+      }
+    }
+
+    const text = reconstructOcrRows(blocks);
+    if (text.trim().length > 0) {
+      return { text, moduleMissing: false };
+    }
+    return {
+      text: null,
+      moduleMissing: false,
+      error: 'No readable text was detected in this screenshot. Try a sharper/cropped image or paste the text below.',
+    };
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    return {
+      text: null,
+      moduleMissing: false,
+      error: `On-device OCR error: ${message}`,
+    };
   }
 }
 
@@ -147,7 +196,7 @@ async function runCustomEndpointOcr(imageUri: string, endpoint: string): Promise
 
 /**
  * Runs the configured OCR pipeline on a screenshot URI.
- * Falls back gracefully with an actionable message if native ML Kit isn't linked (e.g., Expo Go).
+ * Surfaces exact runtime errors from ML Kit when linked, or an actionable message in Expo Go.
  */
 export async function extractTextFromScreenshot(
   imageUri: string,
@@ -161,11 +210,10 @@ export async function extractTextFromScreenshot(
     return runCustomEndpointOcr(imageUri, settings.customOcrEndpoint);
   }
 
-  // Default: On-device ML Kit OCR (works offline in EAS Dev/Production builds)
-  const nativeText = await tryNativeOnDeviceOcr(imageUri);
-  if (nativeText) {
+  const nativeResult = await tryNativeOnDeviceOcr(imageUri);
+  if (nativeResult.text) {
     return {
-      rawText: nativeText,
+      rawText: nativeResult.text,
       engineUsed: 'on_device',
     };
   }
@@ -173,7 +221,8 @@ export async function extractTextFromScreenshot(
   return {
     rawText: '',
     engineUsed: 'on_device',
-    warning:
-      'On-device ML Kit OCR requires an EAS Development/Store build (not Expo Go). You can paste screenshot text below, try a sample GPay/PhonePe receipt, or configure Vision AI OCR in Settings.',
+    warning: nativeResult.moduleMissing
+      ? 'On-device ML Kit OCR native module is not present in this build (e.g., Expo Go). Install the latest APK from GitHub Releases, paste text below, or configure Vision AI OCR in Settings.'
+      : nativeResult.error ?? 'On-device OCR could not read this screenshot.',
   };
 }
