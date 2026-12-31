@@ -22,7 +22,8 @@ function normalizeImageUri(uri: string): string {
  * and an actual runtime OCR error so failures are never silently masked.
  */
 async function tryNativeOnDeviceOcr(
-  imageUri: string
+  imageUri: string,
+  rupeeMode: AppSettings['rupeeDetectionMode']
 ): Promise<{ text: string | null; moduleMissing: boolean; error?: string }> {
   const nativeMlkit = NativeModules?.MlkitOcr;
   if (!nativeMlkit) {
@@ -44,7 +45,11 @@ async function tryNativeOnDeviceOcr(
     const normalizedUri = normalizeImageUri(imageUri);
     let blocks: MlkitBlock[] = [];
     try {
-      blocks = await detector.detectFromUri(normalizedUri);
+      if (typeof nativeMlkit.detectFromUriWithMode === 'function') {
+        blocks = await nativeMlkit.detectFromUriWithMode(normalizedUri, rupeeMode);
+      } else {
+        blocks = await detector.detectFromUri(normalizedUri);
+      }
     } catch (uriErr) {
       // Fallback for plain file paths on some Android devices
       if (typeof detector.detectFromFile === 'function') {
@@ -210,7 +215,7 @@ export async function extractTextFromScreenshot(
     return runCustomEndpointOcr(imageUri, settings.customOcrEndpoint);
   }
 
-  const nativeResult = await tryNativeOnDeviceOcr(imageUri);
+  const nativeResult = await tryNativeOnDeviceOcr(imageUri, settings.rupeeDetectionMode);
   if (nativeResult.text) {
     return {
       rawText: nativeResult.text,

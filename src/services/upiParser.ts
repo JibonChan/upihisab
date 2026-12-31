@@ -3,6 +3,7 @@ import { buildFingerprint } from './deduplicator';
 import type {
   ParsedTransaction,
   PaymentApp,
+  RupeeDetectionMode,
   TransactionStatus,
   TransactionType,
 } from '../types';
@@ -402,6 +403,7 @@ export interface ParseOptions {
   defaultDate?: string;
   sourceOverride?: PaymentApp;
   autoExcludeFailed?: boolean;
+  rupeeDetectionMode?: RupeeDetectionMode;
 }
 
 export interface ParseResult {
@@ -662,8 +664,9 @@ export function parseUpiScreenshotText(
   });
 
   const shouldFixBatchSeven =
-    implicitCurrencyRows.length >= 4 &&
-    leadingSevenRows.length / implicitCurrencyRows.length >= 0.65;
+    options.rupeeDetectionMode === 'always_strip_leading_seven' ||
+    (implicitCurrencyRows.length >= 4 &&
+      leadingSevenRows.length / implicitCurrencyRows.length >= 0.65);
 
   let fixedRupeeSevenMisread = false;
 

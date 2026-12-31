@@ -13,6 +13,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   currencySymbol: '₹',
   themeMode: 'system',
   ocrMode: 'on_device',
+  rupeeDetectionMode: 'devanagari',
   geminiApiKey: '',
   customOcrEndpoint: '',
   autoExcludeFailed: true,

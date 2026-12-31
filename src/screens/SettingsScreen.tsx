@@ -18,7 +18,7 @@ import { useApp, useTheme } from '../context/AppContext';
 import { useFeedback } from '../context/FeedbackContext';
 import { exportExpensesToCsv, exportExpensesToJson } from '../services/exportService';
 import { radius, spacing, type ThemeColors } from '../theme';
-import type { OcrMode, ThemeMode } from '../types';
+import type { OcrMode, RupeeDetectionMode, ThemeMode } from '../types';
 
 const OCR_OPTIONS: Array<{
   id: OcrMode;
@@ -43,6 +43,38 @@ const OCR_OPTIONS: Array<{
     title: 'Custom Backend OCR Proxy',
     subtitle: 'Recommended for Play Store & App Store production apps.',
     icon: 'cloud-outline',
+  },
+];
+
+const RUPEE_OPTIONS: Array<{
+  id: RupeeDetectionMode;
+  title: string;
+  subtitle: string;
+  icon: keyof typeof Ionicons.glyphMap;
+}> = [
+  {
+    id: 'devanagari',
+    title: 'Devanagari Model (Default)',
+    subtitle: 'Uses the offline Devanagari ML Kit model to read ₹, English letters, and numbers natively. Best all-around accuracy.',
+    icon: 'language-outline',
+  },
+  {
+    id: 'shape_check',
+    title: 'First-Char Shape Check',
+    subtitle: "Uses Latin OCR, then crops the first character of any amount starting with 7 to check for ₹'s double horizontal bar before converting it.",
+    icon: 'scan-outline',
+  },
+  {
+    id: 'both',
+    title: 'Both (Devanagari + Shape Check)',
+    subtitle: 'Checks amounts with the Devanagari model first and verifies ambiguous 7-prefixed rows with the pixel shape check. Highest accuracy, slightly slower per screenshot.',
+    icon: 'layers-outline',
+  },
+  {
+    id: 'always_strip_leading_seven',
+    title: 'Assume First Char is ₹',
+    subtitle: 'Treats a leading 7 on every right-side amount as ₹ and strips it directly (use if your screenshots always start amounts with ₹).',
+    icon: 'cut-outline',
   },
 ];
 
@@ -421,6 +453,50 @@ export function SettingsScreen() {
               </View>
             )}
           </View>
+
+          {settings.ocrMode === 'on_device' && (
+            <>
+              <Text style={styles.sectionTitle}>₹ Symbol Detection (Offline)</Text>
+              <View style={styles.card}>
+                <Text style={[styles.switchSub, { marginBottom: spacing.sm }]}>
+                  Choose how the phone reads the ₹ symbol locally without internet.
+                </Text>
+                {RUPEE_OPTIONS.map((opt, idx) => {
+                  const active = settings.rupeeDetectionMode === opt.id;
+                  return (
+                    <React.Fragment key={opt.id}>
+                      {idx > 0 && <View style={styles.rowDivider} />}
+                      <TouchableOpacity
+                        style={styles.ocrRow}
+                        onPress={() => {
+                          void updateSettings({ rupeeDetectionMode: opt.id });
+                          void Haptics.selectionAsync();
+                          showToast(`₹ mode: ${opt.title.replace(' (Default)', '')}`, 'info');
+                        }}
+                      >
+                        <Ionicons
+                          name={active ? 'radio-button-on' : 'radio-button-off'}
+                          size={20}
+                          color={active ? colors.primary : colors.textMuted}
+                        />
+                        <View style={{ flex: 1 }}>
+                          <View style={styles.ocrTitleRow}>
+                            <Ionicons
+                              name={opt.icon}
+                              size={15}
+                              color={active ? colors.primary : colors.textSecondary}
+                            />
+                            <Text style={styles.switchTitle}>{opt.title}</Text>
+                          </View>
+                          <Text style={styles.switchSub}>{opt.subtitle}</Text>
+                        </View>
+                      </TouchableOpacity>
+                    </React.Fragment>
+                  );
+                })}
+              </View>
+            </>
+          )}
 
           {/* Export & Reset */}
           <Text style={styles.sectionTitle}>Data & Backup</Text>

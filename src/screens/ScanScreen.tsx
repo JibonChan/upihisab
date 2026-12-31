@@ -276,6 +276,7 @@ export function ScanScreen() {
       const result = parseUpiScreenshotText(cleaned, {
         sourceOverride,
         autoExcludeFailed: settings.autoExcludeFailed,
+        rupeeDetectionMode: settings.rupeeDetectionMode,
       });
 
       setScanStep('Checking duplicates & failed payments...');

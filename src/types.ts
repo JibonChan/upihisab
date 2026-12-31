@@ -81,12 +81,19 @@ export type OcrMode = 'on_device' | 'gemini_vision' | 'custom_api' | 'sample';
 
 export type ThemeMode = 'system' | 'light' | 'dark';
 
+export type RupeeDetectionMode =
+  | 'devanagari'
+  | 'shape_check'
+  | 'both'
+  | 'always_strip_leading_seven';
+
 export interface AppSettings {
   dailyBudget: number;
   monthlyBudget: number;
   currencySymbol: string;
   themeMode: ThemeMode;
   ocrMode: OcrMode;
+  rupeeDetectionMode: RupeeDetectionMode;
   geminiApiKey: string;
   customOcrEndpoint: string;
   autoExcludeFailed: boolean;

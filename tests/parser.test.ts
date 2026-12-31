@@ -485,6 +485,25 @@ Kabil Chicken Shop 7280
   assert.equal(result.transactions[15].amount, 280);
 });
 
+test('always_strip_leading_seven mode strips leading 7 even on small 2-row batches', () => {
+  const smallOcr = `Search transactions
+2026
+BIJOY DAS 730
+31 December
+Partha pratim kalita 75,000
+31 December`;
+
+  const result = parseUpiScreenshotText(smallOcr, {
+    defaultDate: '2026-12-31',
+    rupeeDetectionMode: 'always_strip_leading_seven',
+  });
+  assert.equal(result.fixedRupeeSevenMisread, true);
+  assert.equal(result.transactions.length, 2);
+  assert.equal(result.transactions[0].amount, 30);
+  assert.equal(result.transactions[1].amount, 5000);
+});
+
+
 
 
 
