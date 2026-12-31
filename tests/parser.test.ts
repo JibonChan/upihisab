@@ -216,3 +216,48 @@ test('reconstructOcrRows merges separate ML Kit merchant and amount columns into
   );
 });
 
+test('parses GPay OCR text when ML Kit drops or misreads the ₹ symbol', () => {
+  const messyOcr = `Search transactions
+2026
+December 65,748.51
+BIJOY DAS ?30
+31 December
+Partha pratim kalita 5,000
+31 December
+Blinkit 297
+30 December
+autope payment 1,068.60
+solutions private lim...
+30 December
+MASTER PAN SHOP R13
+30 December
+AS01UC0620 ¥10
+30 December`;
+
+  const result = parseUpiScreenshotText(messyOcr);
+  assert.equal(result.transactions.length, 6);
+
+  assert.equal(result.transactions[0].merchant, 'BIJOY DAS');
+  assert.equal(result.transactions[0].amount, 30);
+  assert.equal(result.transactions[0].date, '2026-12-31');
+
+  assert.equal(result.transactions[1].merchant, 'Partha pratim kalita');
+  assert.equal(result.transactions[1].amount, 5000);
+
+  assert.equal(result.transactions[2].merchant, 'Blinkit');
+  assert.equal(result.transactions[2].amount, 297);
+  assert.equal(result.transactions[2].category, 'groceries');
+
+  assert.equal(result.transactions[3].merchant, 'autope payment solutions private lim...');
+  assert.equal(result.transactions[3].amount, 1068.6);
+  assert.equal(result.transactions[3].category, 'bills');
+
+  assert.equal(result.transactions[4].merchant, 'MASTER PAN SHOP');
+  assert.equal(result.transactions[4].amount, 13);
+
+  assert.equal(result.transactions[5].merchant, 'AS01UC0620');
+  assert.equal(result.transactions[5].amount, 10);
+  assert.equal(result.transactions[5].category, 'transport');
+});
+
+

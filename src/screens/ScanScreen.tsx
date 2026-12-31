@@ -3,6 +3,7 @@ import {
   ActivityIndicator,
   Alert,
   Image,
+  Keyboard,
   ScrollView,
   StyleSheet,
   Text,
@@ -15,7 +16,7 @@ import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import * as ImagePicker from 'expo-image-picker';
 import { CATEGORIES, getCategoryMeta } from '../constants/categories';
-import { SAMPLE_SCREENSHOTS } from '../constants/sampleScreenshots';
+import { ScanningOverlay } from '../components/ScanningOverlay';
 import { useApp } from '../context/AppContext';
 import { markDuplicates } from '../services/deduplicator';
 import { extractTextFromScreenshot } from '../services/ocrService';
@@ -42,6 +43,8 @@ export function ScanScreen() {
   const [engineUsed, setEngineUsed] = useState<OcrMode>(settings.ocrMode);
   const [parsedItems, setParsedItems] = useState<ParsedTransaction[]>([]);
   const [isScanning, setIsScanning] = useState(false);
+  const [isParsing, setIsParsing] = useState(false);
+  const [scanStep, setScanStep] = useState('Initializing OCR...');
   const [warning, setWarning] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
 
@@ -125,21 +128,30 @@ export function ScanScreen() {
     setWarning(null);
 
     try {
-      const allTransactions: ParsedTransaction[] = [];
+      let allTransactions: ParsedTransaction[] = [];
       let combinedRaw = '';
       let firstSource: PaymentApp = 'other';
       let lastEngine: OcrMode = settings.ocrMode;
+      let hadWarning = false;
 
-      for (const uri of uris) {
+      for (let i = 0; i < uris.length; i++) {
+        const uri = uris[i];
+        setScanStep(
+          uris.length > 1
+            ? `Reading screenshot ${i + 1} of ${uris.length}...`
+            : 'Reading text with on-device ML Kit OCR...'
+        );
         const ocr = await extractTextFromScreenshot(uri, settings);
         lastEngine = ocr.engineUsed;
 
         if (ocr.warning) {
+          hadWarning = true;
           setWarning(ocr.warning);
           setShowPasteBox(true);
         }
 
         if (ocr.structuredTransactions && ocr.structuredTransactions.length > 0) {
+          setScanStep('Matching transactions & categories...');
           const src = ocr.detectedApp ?? 'other';
           if (firstSource === 'other') firstSource = src;
           allTransactions.push(
@@ -149,6 +161,7 @@ export function ScanScreen() {
           );
           if (ocr.rawText) combinedRaw += `${ocr.rawText}\n\n`;
         } else if (ocr.rawText.trim()) {
+          setScanStep('Checking for duplicates & failed payments...');
           combinedRaw += `${ocr.rawText}\n\n`;
           const parsed = parseUpiScreenshotText(ocr.rawText, {
             autoExcludeFailed: settings.autoExcludeFailed,
@@ -162,8 +175,13 @@ export function ScanScreen() {
       if (allTransactions.length > 0) {
         applyParsedResults(allTransactions, firstSource, lastEngine);
         void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      } else if (!warning) {
+      } else if (!hadWarning) {
         setShowPasteBox(true);
+        if (combinedRaw.trim()) {
+          setWarning(
+            'OCR read text from your screenshot, but no payment rows were automatically recognized. Review the text below and tap "Check & Extract Expenses".'
+          );
+        }
       }
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Unable to scan screenshot.';
@@ -174,33 +192,44 @@ export function ScanScreen() {
     }
   };
 
-  const handleParseText = (textToParse = rawText, sourceOverride?: PaymentApp) => {
-    if (!textToParse.trim()) {
-      Alert.alert('No text to parse', 'Paste OCR text or pick a sample screenshot.');
+  const handleParseText = async (textToParse = rawText, sourceOverride?: PaymentApp) => {
+    Keyboard.dismiss();
+    const cleaned = textToParse.trim();
+    if (!cleaned) {
+      Alert.alert('No text to parse', 'Upload a screenshot or paste OCR text first.');
       return;
     }
-    const result = parseUpiScreenshotText(textToParse, {
-      sourceOverride,
-      autoExcludeFailed: settings.autoExcludeFailed,
-    });
-    setWarning(null);
-    applyParsedResults(result.transactions, result.source, 'sample');
-    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-  };
 
-  const handleTrySample = (sampleId: string) => {
-    const sample = SAMPLE_SCREENSHOTS.find((s) => s.id === sampleId);
-    if (!sample) return;
-    const text = sample.getOcrText();
-    setSelectedImages([]);
-    setRawText(text);
+    setIsParsing(true);
+    setScanStep('Detecting payment rows & amounts...');
     setWarning(null);
-    const result = parseUpiScreenshotText(text, {
-      sourceOverride: sample.source,
-      autoExcludeFailed: settings.autoExcludeFailed,
-    });
-    applyParsedResults(result.transactions, result.source, 'sample');
-    void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    await new Promise((resolve) => setTimeout(resolve, 250));
+
+    try {
+      const result = parseUpiScreenshotText(cleaned, {
+        sourceOverride,
+        autoExcludeFailed: settings.autoExcludeFailed,
+      });
+      if (result.transactions.length === 0) {
+        const msg =
+          'No transactions could be extracted from this text. Make sure each payment line includes a merchant name and amount (e.g. "Blinkit ₹297" or "Blinkit 297" followed by a date like "30 December").';
+        setWarning(msg);
+        setParsedItems([]);
+        Alert.alert('No expenses found', msg);
+        return;
+      }
+      setScanStep('Checking duplicates & categories...');
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      setWarning(null);
+      applyParsedResults(
+        result.transactions,
+        result.source,
+        selectedImages.length > 0 ? 'on_device' : engineUsed
+      );
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    } finally {
+      setIsParsing(false);
+    }
   };
 
   const toggleItem = (tempId: string) => {
@@ -255,6 +284,7 @@ export function ScanScreen() {
         style={styles.scroll}
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
       >
         <Text style={styles.title}>Scan Screenshot</Text>
         <Text style={styles.subtitle}>
@@ -296,36 +326,6 @@ export function ScanScreen() {
           )}
         </View>
 
-        {/* Quick Sample Tests */}
-        <View style={styles.sampleSection}>
-          <Text style={styles.smallHeading}>Try instant sample screenshots</Text>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-            {SAMPLE_SCREENSHOTS.map((sample) => (
-              <TouchableOpacity
-                key={sample.id}
-                style={styles.sampleChip}
-                onPress={() => handleTrySample(sample.id)}
-              >
-                <View
-                  style={[
-                    styles.sampleDot,
-                    {
-                      backgroundColor:
-                        sample.source === 'gpay' ? colors.gpay : colors.phonepe,
-                    },
-                  ]}
-                />
-                <View>
-                  <Text style={styles.sampleLabel}>{sample.label}</Text>
-                  <Text style={styles.sampleDesc} numberOfLines={1}>
-                    {sample.description}
-                  </Text>
-                </View>
-              </TouchableOpacity>
-            ))}
-          </ScrollView>
-        </View>
-
         {/* Warning banner */}
         {warning && (
           <View style={styles.warningBox}>
@@ -346,19 +346,34 @@ export function ScanScreen() {
               value={rawText}
               onChangeText={setRawText}
             />
-            <TouchableOpacity style={styles.parseBtn} onPress={() => handleParseText()}>
-              <Ionicons name="sparkles-outline" size={16} color={colors.inverse} />
-              <Text style={styles.parseBtnText}>Check & Extract Expenses</Text>
+            <TouchableOpacity
+              style={[styles.parseBtn, (isParsing || isScanning) && { opacity: 0.7 }]}
+              disabled={isParsing || isScanning}
+              onPress={() => void handleParseText()}
+            >
+              {isParsing ? (
+                <ActivityIndicator size="small" color={colors.inverse} />
+              ) : (
+                <Ionicons name="sparkles-outline" size={16} color={colors.inverse} />
+              )}
+              <Text style={styles.parseBtnText}>
+                {isParsing ? 'Extracting Expenses...' : 'Check & Extract Expenses'}
+              </Text>
             </TouchableOpacity>
           </View>
         )}
 
-        {/* Loading indicator */}
-        {isScanning && (
-          <View style={styles.loadingCard}>
-            <ActivityIndicator size="large" color={colors.primary} />
-            <Text style={styles.loadingText}>Reading screenshot & checking duplicates...</Text>
-          </View>
+        {/* Animated Loading Overlay */}
+        {(isScanning || isParsing) && (
+          <ScanningOverlay
+            title={isScanning ? 'Scanning screenshot...' : 'Extracting expenses...'}
+            subtitle={
+              isScanning
+                ? 'Analyzing GPay / PhonePe payment history'
+                : 'Parsing merchants, amounts & duplicates'
+            }
+            stepLabel={scanStep}
+          />
         )}
 
         {/* Review Results */}
@@ -670,42 +685,11 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.border,
   },
-  sampleSection: {
-    marginBottom: spacing.lg,
-  },
   smallHeading: {
     fontSize: 13,
     fontWeight: '700',
     color: colors.textSecondary,
     marginBottom: spacing.sm,
-  },
-  sampleChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radius.md,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm + 2,
-    marginRight: spacing.sm,
-    maxWidth: 230,
-  },
-  sampleDot: {
-    width: 10,
-    height: 10,
-    borderRadius: 5,
-  },
-  sampleLabel: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: colors.text,
-  },
-  sampleDesc: {
-    fontSize: 11,
-    color: colors.textMuted,
-    marginTop: 1,
   },
   warningBox: {
     flexDirection: 'row',

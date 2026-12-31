@@ -27,8 +27,12 @@ const MONTH_NAMES_REGEX =
   /^(january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sep|sept|oct|nov|dec)$/i;
 const YEAR_ONLY_REGEX = /^(20\d{2})$/;
 
-const AMOUNT_REGEX = /([+-]\s*)?(?:₹|rs\.?|inr)\s*([0-9][0-9,]*(?:\.[0-9]{1,2})?)/i;
+// Matches ₹, Rs., INR, plus common ML Kit Latin OCR misreads for ₹ (?, ¥, ₺, €, £, R)
+const AMOUNT_REGEX = /([+-]\s*)?(?:₹|rs\.?|inr|¥|₺|€|£|\?|\bR(?=\s*[0-9]))\s*([0-9][0-9,]*(?:\.[0-9]{1,2})?)/i;
 const SIGNED_AMOUNT_ONLY_REGEX = /^([+-])\s*([0-9][0-9,]*(?:\.[0-9]{1,2})?)$/;
+// Matches a trailing amount with NO currency symbol at end of a merchant line (e.g. "BIJOY DAS 30", "Blinkit 297", "autope payment 1,068.60")
+const TRAILING_AMOUNT_REGEX = /^(.+?)\s+([+-])?((?:[0-9]{1,3}(?:,[0-9]{2,3})+|[0-9]+)(?:\.[0-9]{1,2})?)\s*$/;
+const STANDALONE_NUMBER_REGEX = /^([+-])?((?:[0-9]{1,3}(?:,[0-9]{2,3})+|[0-9]+)(?:\.[0-9]{1,2})?)$/;
 const TIME_REGEX = /\b(\d{1,2}:\d{2}\s*(?:am|pm))\b/i;
 const UTR_REGEX = /(?:utr|upi\s*(?:ref|transaction)?\s*(?:id|no\.?)?|ref\s*no\.?)[:\s#]*([0-9]{10,16})/i;
 const DATE_DMY_REGEX =
@@ -148,7 +152,10 @@ function toISODate(year: number, monthZeroIndexed: number, day: number): string 
   return `${year}-${String(monthZeroIndexed + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
 }
 
-function parseAmount(line: string): { amount: number; sign?: '+' | '-' } | null {
+function parseAmount(
+  line: string,
+  allowSymbolLess = false
+): { amount: number; sign?: '+' | '-'; matchedRaw?: string } | null {
   const m = line.match(AMOUNT_REGEX);
   if (m) {
     const rawNum = m[2].replace(/,/g, '');
@@ -156,7 +163,7 @@ function parseAmount(line: string): { amount: number; sign?: '+' | '-' } | null 
     if (!isNaN(amount) && amount > 0 && amount < 10000000) {
       const signChar = m[1]?.trim();
       const sign = signChar === '+' || signChar === '-' ? signChar : undefined;
-      return { amount, sign };
+      return { amount, sign, matchedRaw: m[0] };
     }
   }
 
@@ -164,14 +171,52 @@ function parseAmount(line: string): { amount: number; sign?: '+' | '-' } | null 
   if (signedOnly) {
     const amount = parseFloat(signedOnly[2].replace(/,/g, ''));
     if (!isNaN(amount) && amount > 0) {
-      return { amount, sign: signedOnly[1] as '+' | '-' };
+      return { amount, sign: signedOnly[1] as '+' | '-', matchedRaw: signedOnly[0] };
     }
   }
+
+  if (allowSymbolLess && !YEAR_ONLY_REGEX.test(line.trim())) {
+    const trimmed = line.trim();
+    const standalone = trimmed.match(STANDALONE_NUMBER_REGEX);
+    if (standalone) {
+      const numStr = standalone[2].replace(/,/g, '');
+      const amount = parseFloat(numStr);
+      if (!isNaN(amount) && amount > 0 && amount < 10000000 && !/^20\d{2}$/.test(numStr)) {
+        return {
+          amount,
+          sign: standalone[1] as '+' | '-' | undefined,
+          matchedRaw: standalone[0],
+        };
+      }
+    }
+
+    const trailing = trimmed.match(TRAILING_AMOUNT_REGEX);
+    if (trailing) {
+      const merchantPart = trailing[1].trim();
+      const numStr = trailing[3].replace(/,/g, '');
+      const amount = parseFloat(numStr);
+      if (
+        merchantPart.length >= 2 &&
+        !MONTH_NAMES_REGEX.test(merchantPart) &&
+        !isNaN(amount) &&
+        amount > 0 &&
+        amount < 10000000 &&
+        !/^20\d{2}$/.test(numStr)
+      ) {
+        return {
+          amount,
+          sign: trailing[2] as '+' | '-' | undefined,
+          matchedRaw: `${trailing[2] ?? ''}${trailing[3]}`,
+        };
+      }
+    }
+  }
+
   return null;
 }
 
 function isMonthlySummaryLine(line: string, prevLine = ''): { isSummary: boolean; amount?: number } {
-  const amt = parseAmount(line);
+  const amt = parseAmount(line, false);
   if (!amt) return { isSummary: false };
   const withoutAmt = line
     .replace(AMOUNT_REGEX, '')
@@ -200,7 +245,8 @@ function cleanMerchantName(raw: string): string {
   return raw
     .replace(/^(paid to|sent to|received from|money sent to|money received from|to|from)\s+/i, '')
     .replace(/\b(upi|completed|failed|pending|refunded|debited|credited)\b/gi, '')
-    .replace(/[+-]?\s*(?:₹|rs\.?|inr)\s*[0-9][0-9,]*(?:\.[0-9]{1,2})?/gi, '')
+    .replace(/[+-]?\s*(?:₹|rs\.?|inr|¥|₺|€|£|\?|\bR(?=\s*[0-9]))\s*[0-9][0-9,]*(?:\.[0-9]{1,2})?/gi, '')
+    .replace(/\s+[+-]?(?:[0-9]{1,3}(?:,[0-9]{2,3})+|[0-9]+)(?:\.[0-9]{1,2})?\s*$/, '')
     .replace(/\b\d{1,2}:\d{2}\s*(?:am|pm)\b/gi, '')
     .replace(/\s+/g, ' ')
     .replace(/^[-:•|,\s]+|[-:•|,\s]+$/g, '')
@@ -300,9 +346,16 @@ export function parseUpiScreenshotText(
 
     // Update running date header when a standalone date line appears
     const lineDate = parseDateFromLine(line, activeYear);
-    const amtInfo = parseAmount(line);
+    const nextLinePreview = i + 1 < lines.length ? lines[i + 1] : '';
+    const nextNextLinePreview = i + 2 < lines.length ? lines[i + 2] : '';
+    const hasDateAnchorBelow =
+      !isNoiseLine(line) &&
+      !lineDate &&
+      (isStandaloneDateLine(nextLinePreview, activeYear) ||
+        isStandaloneDateLine(nextNextLinePreview, activeYear));
+    const amtInfo = parseAmount(line, hasDateAnchorBelow);
 
-    if (lineDate && !amtInfo && line.length <= 28) {
+    if (lineDate && !parseAmount(line, false) && line.length <= 28) {
       activeDate = lineDate;
       continue;
     }

@@ -234,7 +234,7 @@ export function HomeScreen() {
               <Ionicons name="receipt-outline" size={36} color={colors.textMuted} />
               <Text style={styles.emptyTitle}>No expenses tracked yet</Text>
               <Text style={styles.emptySub}>
-                Upload a screenshot from GPay or PhonePe, or tap "Try sample" inside the Scan tab.
+                Upload a daily screenshot from GPay or PhonePe inside the Scan tab to get started.
               </Text>
               <TouchableOpacity
                 style={styles.emptyBtn}
