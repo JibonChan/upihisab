@@ -309,6 +309,183 @@ Blinkit 200
   assert.equal(result.transactions[2].amount, 200);
 });
 
+test('Screenshot 1 (GPay, no monthly header): fixes ₹→7 including Partha 75,000 -> 5000 and autope 71,068.60 -> 1068.6', () => {
+  const ocr = `Search transactions
+Status
+Payment method
+Date
+Navajit Barman 726
+31 December
+Airtel 7349
+31 December
+BIJOY DAS 730
+31 December
+Partha pratim kalita 75,000
+31 December
+Blinkit 7297
+30 December
+Lallan pan shop 7115
+30 December
+Mr JAMAL SHEIKH 713
+30 December
+RUMI BEGUM 790
+30 December
+Rishi Mazumdar 754
+30 December
+autope payment 71,068.60
+solutions private lim...
+30 December`;
+
+  const result = parseUpiScreenshotText(ocr, { defaultDate: '2026-12-31' });
+  assert.equal(result.source, 'gpay');
+  assert.equal(result.fixedRupeeSevenMisread, true);
+  assert.equal(result.transactions.length, 10);
+
+  const expected = [
+    ['Navajit Barman', 26, '2026-12-31'],
+    ['Airtel', 349, '2026-12-31'],
+    ['BIJOY DAS', 30, '2026-12-31'],
+    ['Partha pratim kalita', 5000, '2026-12-31'],
+    ['Blinkit', 297, '2026-12-30'],
+    ['Lallan pan shop', 115, '2026-12-30'],
+    ['Mr JAMAL SHEIKH', 13, '2026-12-30'],
+    ['RUMI BEGUM', 90, '2026-12-30'],
+    ['Rishi Mazumdar', 54, '2026-12-30'],
+    ['autope payment solutions private lim...', 1068.6, '2026-12-30'],
+  ] as const;
+
+  expected.forEach(([merchant, amount, date], idx) => {
+    assert.equal(result.transactions[idx].merchant, merchant);
+    assert.equal(result.transactions[idx].amount, amount);
+    assert.equal(result.transactions[idx].date, date);
+  });
+});
+
+test('Screenshot 2 (PhonePe dark mode): parses DEC 2026 summary, 1 day ago, Payment to, AUTOPAY, credits, and mixed ₹/7', () => {
+  const ocr = `History
+My Statements
+Search
+DEC 2026 + ₹33,353 >
+Paid to
+Gobind Fast Food 2 710
+1 day ago Debited from
+Paid to
+Govind fast food 2 770
+1 day ago Debited from
+Paid to
+AJAY CHOUDHARY 72,000
+1 day ago Debited from
+Received from
+NONIE K AWOMI + 7500
+28 Dec Credited to
+Received from
+NONIE K AWOMI + 7500
+27 Dec Credited to
+Received from
+NONIE K AWOMI + 71,000
+26 Dec Credited to
+Paid to
+IIT Hiranmoyee 750
+25 Dec Debited from
+Payment to
+AUTOPAY
+Netflix 7499
+24 Dec Debited from
+Received from
+KV Raghu V2 + ₹5,000
+23 Dec Credited to
+Received from
+NONIE K AWOMI + 7600
+22 Dec Credited to
+Received from
+NONIE K AWOMI + ₹1,000
+21 Dec Credited to`;
+
+  const result = parseUpiScreenshotText(ocr, { defaultDate: '2026-12-31' });
+  assert.equal(result.source, 'phonepe');
+  assert.equal(result.summaryTotal, 33353);
+  assert.equal(result.fixedRupeeSevenMisread, true);
+  assert.equal(result.transactions.length, 11);
+
+  const expected = [
+    ['Gobind Fast Food 2', 10, 'debit', '2026-12-30'],
+    ['Govind fast food 2', 70, 'debit', '2026-12-30'],
+    ['AJAY CHOUDHARY', 2000, 'debit', '2026-12-30'],
+    ['NONIE K AWOMI', 500, 'credit', '2026-12-28'],
+    ['NONIE K AWOMI', 500, 'credit', '2026-12-27'],
+    ['NONIE K AWOMI', 1000, 'credit', '2026-12-26'],
+    ['IIT Hiranmoyee', 50, 'debit', '2026-12-25'],
+    ['Netflix', 499, 'debit', '2026-12-24'],
+    ['KV Raghu V2', 5000, 'credit', '2026-12-23'],
+    ['NONIE K AWOMI', 600, 'credit', '2026-12-22'],
+    ['NONIE K AWOMI', 1000, 'credit', '2026-12-21'],
+  ] as const;
+
+  expected.forEach(([merchant, amount, type, date], idx) => {
+    assert.equal(result.transactions[idx].merchant, merchant);
+    assert.equal(result.transactions[idx].amount, amount);
+    assert.equal(result.transactions[idx].type, type);
+    assert.equal(result.transactions[idx].date, date);
+  });
+});
+
+test('Screenshot 3 (GPay scrolling): skips header 765,748.51 and fixes every 7-prefixed amount including 75,000 and 71,068.60', () => {
+  const ocr = `Search transactions
+Status
+Payment method
+Date
+2026
+December 765,748.51
+BIJOY DAS 730
+31 December
+Partha pratim kalita 75,000
+31 December
+Blinkit 7297
+30 December
+Lallan pan shop 7115
+30 December
+Mr JAMAL SHEIKH 713
+30 December
+RUMI BEGUM 790
+30 December
+Rishi Mazumdar 754
+30 December
+autope payment 71,068.60
+solutions private lim...
+30 December
+AS01UC0620 710
+30 December
+MASTER PAN SHOP 713
+30 December
+Zudio Guwahati W046 7597
+Conversion Z654
+30 December
+MASTER PAN SHOP 713
+30 December
+MASTER PAN SHOP 713
+30 December
+MALATI MANI DAS 715
+30 December
+Diganta Paratha 770
+30 December
+Kabil Chicken Shop 7280
+30 December`;
+
+  const result = parseUpiScreenshotText(ocr, { defaultDate: '2026-12-31' });
+  assert.equal(result.source, 'gpay');
+  assert.equal(result.summaryTotal, 65748.51);
+  assert.equal(result.fixedRupeeSevenMisread, true);
+  assert.equal(result.transactions.length, 16);
+
+  assert.equal(result.transactions[0].amount, 30);
+  assert.equal(result.transactions[1].amount, 5000);
+  assert.equal(result.transactions[7].amount, 1068.6);
+  assert.equal(result.transactions[10].amount, 597);
+  assert.equal(result.transactions[14].amount, 70);
+  assert.equal(result.transactions[15].amount, 280);
+});
+
+
 
 
 

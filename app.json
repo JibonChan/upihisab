@@ -2,7 +2,7 @@
   "expo": {
     "name": "SnapSpend",
     "slug": "snapspend",
-    "version": "1.2.0",
+    "version": "1.2.1",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
@@ -15,7 +15,7 @@
     "ios": {
       "supportsTablet": false,
       "bundleIdentifier": "com.snapspend.expensetracker",
-      "buildNumber": "3",
+      "buildNumber": "4",
       "infoPlist": {
         "NSPhotoLibraryUsageDescription": "SnapSpend reads GPay and PhonePe payment history screenshots you select to automatically track your daily expenses.",
         "NSCameraUsageDescription": "SnapSpend uses the camera so you can photograph payment history receipts and track expenses.",
@@ -24,7 +24,7 @@
     },
     "android": {
       "package": "com.snapspend.expensetracker",
-      "versionCode": 3,
+      "versionCode": 4,
       "adaptiveIcon": {
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
