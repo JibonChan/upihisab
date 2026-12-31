@@ -1,12 +1,12 @@
 {
   "expo": {
-    "name": "AutoHisab",
-    "slug": "autohisab",
+    "name": "UPI Hisab",
+    "slug": "upihisab",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
-    "scheme": "autohisab",
+    "scheme": "upihisab",
     "splash": {
       "image": "./assets/splash-icon.png",
       "resizeMode": "contain",
@@ -14,16 +14,35 @@
     },
     "ios": {
       "supportsTablet": false,
-      "bundleIdentifier": "com.autohisab.expensetracker",
+      "bundleIdentifier": "com.upihisab.expensetracker",
       "buildNumber": "1",
       "infoPlist": {
-        "NSPhotoLibraryUsageDescription": "AutoHisab reads GPay and PhonePe payment history screenshots you select to automatically track your daily expenses.",
-        "NSCameraUsageDescription": "AutoHisab uses the camera so you can photograph payment history receipts and track expenses.",
+        "NSPhotoLibraryUsageDescription": "UPI Hisab reads GPay and PhonePe payment history screenshots you select to automatically track your daily expenses.",
+        "NSCameraUsageDescription": "UPI Hisab uses the camera so you can photograph payment history receipts and track expenses.",
         "ITSAppUsesNonExemptEncryption": false
+      },
+      "privacyManifests": {
+        "NSPrivacyTracking": false,
+        "NSPrivacyTrackingDomains": [],
+        "NSPrivacyCollectedDataTypes": [],
+        "NSPrivacyAccessedAPITypes": [
+          {
+            "NSPrivacyAccessedAPIType": "NSPrivacyAccessedAPICategoryUserDefaults",
+            "NSPrivacyAccessedAPITypeReasons": ["CA92.1"]
+          },
+          {
+            "NSPrivacyAccessedAPIType": "NSPrivacyAccessedAPICategoryFileTimestamp",
+            "NSPrivacyAccessedAPITypeReasons": ["C617.1"]
+          },
+          {
+            "NSPrivacyAccessedAPIType": "NSPrivacyAccessedAPICategoryDiskSpace",
+            "NSPrivacyAccessedAPITypeReasons": ["E174.1"]
+          }
+        ]
       }
     },
     "android": {
-      "package": "com.autohisab.expensetracker",
+      "package": "com.upihisab.expensetracker",
       "versionCode": 1,
       "adaptiveIcon": {
         "foregroundImage": "./assets/android-icon-foreground.png",
@@ -47,8 +66,8 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "Allow AutoHisab to read your GPay and PhonePe screenshots to extract daily expenses.",
-          "cameraPermission": "Allow AutoHisab to take photos of payment history screens."
+          "photosPermission": "Allow UPI Hisab to read your GPay and PhonePe screenshots to extract daily expenses.",
+          "cameraPermission": "Allow UPI Hisab to take photos of payment history screens."
         }
       ]
     ]

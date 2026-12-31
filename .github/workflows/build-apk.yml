@@ -13,7 +13,7 @@ permissions:
 
 jobs:
   build-android:
-    name: Build AutoHisab Android APK
+    name: Build UPI Hisab Android APK
     runs-on: ubuntu-latest
     timeout-minutes: 30
 
@@ -54,7 +54,7 @@ jobs:
       - name: Prepare APK artifact
         run: |
           VERSION=$(node -p "require('./package.json').version")
-          APK_NAME="AutoHisab-v${VERSION}.apk"
+          APK_NAME="UPIHisab-v${VERSION}.apk"
           cp android/app/build/outputs/apk/release/app-release.apk "$APK_NAME"
           echo "APK_FILE=$APK_NAME" >> "$GITHUB_ENV"
           echo "APP_VERSION=v${VERSION}" >> "$GITHUB_ENV"
@@ -63,7 +63,7 @@ jobs:
       - name: Upload APK as Actions artifact
         uses: actions/upload-artifact@v4
         with:
-          name: AutoHisab-${{ env.APP_VERSION }}
+          name: UPIHisab-${{ env.APP_VERSION }}
           path: ${{ env.APK_FILE }}
           retention-days: 30
 
@@ -72,9 +72,9 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ github.ref_name }}
-          name: AutoHisab ${{ github.ref_name }}
+          name: UPI Hisab ${{ github.ref_name }}
           body: |
-            ## AutoHisab ${{ github.ref_name }}
+            ## UPI Hisab ${{ github.ref_name }}
 
             Track your daily **GPay** and **PhonePe** expenses offline directly from payment history screenshots.
 

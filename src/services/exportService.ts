@@ -31,14 +31,14 @@ export function buildCsvContent(expenses: Expense[]): string {
 export async function exportExpensesToCsv(expenses: Expense[]): Promise<void> {
   const csv = buildCsvContent(expenses);
   const stamp = new Date().toISOString().slice(0, 10);
-  const file = new FileSystem.File(FileSystem.Paths.cache, `autohisab-expenses-${stamp}.csv`);
+  const file = new FileSystem.File(FileSystem.Paths.cache, `upihisab-expenses-${stamp}.csv`);
   file.write(csv);
 
   const canShare = await Sharing.isAvailableAsync();
   if (canShare) {
     await Sharing.shareAsync(file.uri, {
       mimeType: 'text/csv',
-      dialogTitle: 'Export AutoHisab Expenses (CSV)',
+      dialogTitle: 'Export UPI Hisab Expenses (CSV)',
     });
   } else {
     throw new Error('Sharing is not available on this device.');
@@ -48,14 +48,14 @@ export async function exportExpensesToCsv(expenses: Expense[]): Promise<void> {
 export async function exportExpensesToJson(expenses: Expense[]): Promise<void> {
   const json = JSON.stringify(expenses, null, 2);
   const stamp = new Date().toISOString().slice(0, 10);
-  const file = new FileSystem.File(FileSystem.Paths.cache, `autohisab-backup-${stamp}.json`);
+  const file = new FileSystem.File(FileSystem.Paths.cache, `upihisab-backup-${stamp}.json`);
   file.write(json);
 
   const canShare = await Sharing.isAvailableAsync();
   if (canShare) {
     await Sharing.shareAsync(file.uri, {
       mimeType: 'application/json',
-      dialogTitle: 'Backup AutoHisab Data (JSON)',
+      dialogTitle: 'Backup UPI Hisab Data (JSON)',
     });
   } else {
     throw new Error('Sharing is not available on this device.');

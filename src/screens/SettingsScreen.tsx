@@ -515,7 +515,7 @@ export function SettingsScreen() {
           </View>
 
           <Text style={styles.version}>
-            AutoHisab v{appVersion} • React Native & Expo
+            UPI Hisab v{appVersion} • React Native & Expo
           </Text>
         </ScrollView>
       </ScreenFadeIn>
