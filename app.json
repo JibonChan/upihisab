@@ -10,7 +10,7 @@
     "splash": {
       "image": "./assets/splash-icon.png",
       "resizeMode": "contain",
-      "backgroundColor": "#0F766E"
+      "backgroundColor": "#071C17"
     },
     "ios": {
       "supportsTablet": false,
@@ -29,7 +29,7 @@
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png",
-        "backgroundColor": "#0F766E"
+        "backgroundColor": "#071C17"
       },
       "permissions": [
         "android.permission.CAMERA",
